@@ -21,7 +21,15 @@ HTML_OUTPUT            = docs
 #---------------------------------------------------------------------------
 # Input
 #---------------------------------------------------------------------------
-INPUT                  = README.md src/DriverUnitreeH1.cpp src/DriverUnitreeH1.hpp src/sas_robot_driver_unitree_h1.cpp include/sas_robot_driver_unitree_h1/sas_robot_driver_unitree_h1.hpp
+# List package-owned files explicitly so Doxygen does not scan Git submodules.
+INPUT                  = README.md \
+                         src/DriverUnitreeH1.cpp \
+                         src/DriverUnitreeH1.hpp \
+                         src/RobotDriverUnitreeH1Limb.cpp \
+                         src/RobotDriverUnitreeH1Limb.hpp \
+                         src/sas_robot_driver_unitree_h1.cpp \
+                         src/sas_robot_driver_unitree_h1_node_main.cpp \
+                         include/sas_robot_driver_unitree_h1/sas_robot_driver_unitree_h1.hpp
 RECURSIVE              = YES
 FILE_PATTERNS          = *.h *.hpp *.cpp *.md
 USE_MDFILE_AS_MAINPAGE = README.md

@@ -46,20 +46,33 @@ void sig_int_handler(int)
 }
 
 /**
- * Parameters (set by the launch file):
- *   - robot_name (string, mandatory):                    Name of the robot, used to determine topic names.
- *   - network_interface (string, mandatory):             e.g. "eth0" on the onboard computer.
- *   - thread_sampling_time_sec (double, mandatory):      period of the control loop, e.g. 0.002.
- *   - twist_timeout_sec (double, optional, default 0.2): a zero twist is sent when no twist arrives in time.
- *   - mode (string, mandatory):                          how the robot is actuated, "position_controlled", 
- *                                                        "velocity_controlled", or "torque_controlled".
- *   - ENTER_DAMPING_MODE_ON_DEINIT (bool, mandatory):    Wether the robot should enter damping mode upon deinitialization
- *   - DUMMY_MODE (bool, mandatory):                      Wether the driver should start in "Dummy" mode (see readme).  
+ * @file sas_robot_driver_unitree_h1_node_main.cpp
+ * @brief ROS 2 executable entry point for the Unitree H1 driver.
  *
- * The topic prefix is the name of the node (set by the launch file), inside its namespace, e.g. the robot
- * "P_Body" in the namespace "sas_h1" results in sas_h1/P_Body/...
+ * The node reads its configuration from ROS parameters, constructs
+ * `RobotDriverUnitreeH1`, and runs it through `LeggedRobotDriverROS`. The topic prefix is formed
+ * from the node's namespace and name; for example, a node named `P_Body` in the `sas_h1`
+ * namespace publishes under `/sas_h1/P_Body`.
+ *
+ * Required parameters:
+ * - `robot_name`: configured robot identity.
+ * - `network_interface`: network interface used for Unitree DDS, such as `eth0`.
+ * - `thread_sampling_time_sec`: period of the ROS driver control loop, in seconds.
+ * - `mode`: initial hardware command mode (`position_controlled`, `velocity_controlled`, or
+ *   `torque_controlled`). Joint velocity and torque commands are not currently implemented.
+ * - `ENTER_DAMPING_MODE_ON_DEINIT`: whether deinitialization puts the robot into damping mode.
+ * - `DUMMY_MODE`: whether development dummy behavior is enabled; never enable this for real hardware.
+ *
+ * Optional parameters:
+ * - `twist_timeout_sec`: timeout for base-twist commands, in seconds (default: 0.2). When no
+ *   command arrives before the timeout, the driver sends a zero twist.
  */
 
+/**
+ * @brief Initialize ROS 2, construct the H1 adapter, and run the driver control loop.
+ * @param argc Number of command-line arguments passed to ROS 2.
+ * @param argv Command-line arguments passed to ROS 2.
+ */
 int main(int argc, char** argv)
 {
     if(signal(SIGINT, sig_int_handler) == SIG_ERR)

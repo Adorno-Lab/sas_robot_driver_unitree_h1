@@ -56,41 +56,47 @@ using namespace rclcpp;
 namespace sas
 {
 
+/**
+ * @brief Configuration consumed by the H1 hardware adapter.
+ */
 struct RobotDriverUnitreeH1Configuration
 {
+    /// Network interface used for Unitree DDS communication, for example "eth0".
     std::string network_interface;
+    /// Initial joint-control mode: "position_controlled", "velocity_controlled", or "torque_controlled". Only "position_controller" is currently supported
     std::string mode;
+    /// Request the Unitree damping FSM when the hardware adapter deinitializes.
     bool ENTER_DAMPING_MODE_ON_DEINIT;
+    /// Enable development dummy behavior; do not use with a real robot.
     bool DUMMY_MODE;
+    /// Robot identity supplied by the ROS node configuration; the ROS namespace and node name set the topic prefix.
     std::string robot_name;
 };
 
 /**
+ * @file sas_robot_driver_unitree_h1.hpp
+ * @brief Public SAS adapter for the Unitree H1.
+ */
+
+/**
  * @class RobotDriverUnitreeH1
- * @brief Higher level class that wraps `DriverUnitreeH1` and provides a ROS interface.
+ * @brief Implements the SAS legged-robot interface using the Unitree H1 hardware API.
  *
- * This class wraps `DriverUnitreeH1` and provides a higher level ROS interface
- * that uses the [Smart Arm Stack](https://smartarmstack.github.io/) (SAS) framework.
+ * This class adapts `DriverUnitreeH1` to `LeggedRobotDriver`. It is normally owned by
+ * `LeggedRobotDriverROS`, which manages the control loop and exposes the standardized SAS ROS 2
+ * interface. Applications should generally use ROS 2 topics or `LeggedRobotDriverClient` rather
+ * than calling this adapter directly.
+ *
+ * The driver supports the high-level modes `IDLE` and `WALKING`, planar base-twist commands, and
+ * base-height targets. It does not support a separate `STANDING` mode, base-orientation targets,
+ * measured base twist, or battery telemetry. Upper-body position targets are available for the
+ * waist and arms; leg joints are monitored but are not directly commandable.
+ *
+ * Limbs are returned in this order: `left_arm`, `right_arm`, `waist`, `left_leg`, `right_leg`.
+ * Only the arms and waist accept direct position targets. 
  * 
- * Users are not intended to call the functions of this class directly. Instead, users
- * wishing for a ROS2/SAS interface should launch the drivers as described in the ReadMe
- * or the main docs page under "How to use the hardware drivers", and then interact with
- * the driver by publishing to and reading from the relevant ROS2 topics.
- * 
- * Topics include:
- *     - `/sas_h1/<robot_name>/get/joint_states` --- Subscribe to get the robot's current joint positions, velocities and torques
- *     - `/sas_h1/<robot_name>/get/joint_temperatures` --- Subscribe to get the robot's current joint temperatures
- *     - `/sas_h1/<robot_name>/get/IMU_state` --- Subscribe to get the most recent IMU reading (orientation, gyroscope, accelerometer information)
- *     - `/sas_h1/<robot_name>/get/imu_orientation` --- Subscribe to get the robot's current orientation (extracted from above)
- *     - `/sas_h1/<robot_name>/get/stand_height` --- Subscribe to get the robot's current stand height in meters
- *     - `/sas_h1/<robot_name>/set/target_joint_forces` --- Publish to set new target joint forces (if in torque controlled mode)
- *     - `/sas_h1/<robot_name>/set/target_joint_positions` --- Publish to set new target joint positions (if in position controlled mode)
- *     - `/sas_h1/<robot_name>/set/target_joint_velocities` --- Publish to set new target joint velocities (if in velocity controlled mode)
- *     - `/sas_h1/<robot_name>/set/control_mode` --- Publish to set new control mode ("position_controlled", "velocity_controlled" or "torque_controlled")
- *     - `/sas_h1/<robot_name>/set/stand_height` --- Publish to set new stand height in meters
- *     - `/sas_h1/<robot_name>/set/target_twist` --- Publish to set new target torso twist
- *  
- * Usage examples are available under `src/ROS2_scripts/`. 
+ * Dummy mode is intended only for disconnected development environments and must not be treated 
+ * as a hardware isolation or safety mechanism.
  */
 class RobotDriverUnitreeH1: public LeggedRobotDriver
 {
@@ -103,41 +109,50 @@ private:
     std::unique_ptr<Impl> impl_;
 
 protected:
+    /// Apply a supported high-level mode change after stopping the current planar motion.
     void _set_high_level_mode(const HIGH_LEVEL_MODE& mode) override;
 
 public:
     RobotDriverUnitreeH1(const RobotDriverUnitreeH1&)=delete;
     RobotDriverUnitreeH1()=delete;
+    /// Release the implementation object. Hardware teardown is handled by the driver lifecycle.
     ~RobotDriverUnitreeH1();
 
+    /// Construct the H1 SAS adapter with its hardware and ROS-facing configuration.
     RobotDriverUnitreeH1(const RobotDriverUnitreeH1Configuration &configuration,
                          const std::shared_ptr<ShutdownSignaler>& shutdown_signaler);
 
-
+    /// Connect the underlying Unitree hardware components.
     void connect() override;
+    /// Disconnect the underlying Unitree hardware components.
     void disconnect() override;
+    /// Initialize locomotion and arm control. The H1 may begin taking steps to balance.
     void initialize() override;
+    /// Stop motion and deinitialize the hardware components.
     void deinitialize() override;
 
+    /// Return the latest normalized IMU orientation, or DQ(0) if the sample is invalid.
     DQ get_orientation() override;
+    /// Return angular velocity from the IMU gyroscope as a pure quaternion, or DQ(0) if invalid.
     DQ get_angular_velocity() override;
+    /// Return raw accelerometer data as a pure quaternion, or DQ(0) if the sample is invalid.
     DQ get_linear_acceleration() override;
+    /// Return the supported high-level modes (`IDLE` and `WALKING`).
     std::vector<HIGH_LEVEL_MODE> get_supported_high_level_modes() const override;
+    /// Report which optional legged-robot capabilities this H1 implementation supports.
     bool is_supported(const LEGGED_FUNCTIONALITY& functionality) const override;
+    /// Return H1 limbs with names, joint drivers, and joint names in the documented order.
     std::vector<LimbEntry> get_limbs() const override;
+    /// Return limb commandability flags in the same order as get_limbs().
     std::vector<bool> get_commandable_limbs() const override;
+    /// Return {minimum, maximum, nominal} base heights in metres.
     std::tuple<double, double, double> get_base_height_limits() const override;
 
-    // Note that this driver does not override get_base_orientation_limits(), 
-    // get_battery_percentage(), or get_measured_twist(), despite these being virtual in
-    // LeggedRobotDriver.
-
-    // This is because the default implementations are recommended when the driver does not support
-    // the relevant functionalities (BASE_ORIENTATION, BATTERY, and MEASURED_TWIST, respectively)
-    // which the H1 does not.
-
+    /// Send a planar base-velocity target; only x, y, and yaw-rate components are used.
     void set_target_twist(const DQ& twist) override;
+    /// Unsupported by the current H1 high-level API; throws std::logic_error.
     void set_target_base_orientation(const DQ& r) override;
+    /// Send a base-height target in metres; the Unitree locomotion client applies hardware limits.
     void set_target_base_height(const double& base_height) override;      
 
 };

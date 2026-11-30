@@ -1,67 +1,76 @@
 # sas_robot_driver_unitree_h1
 
-![GitHub License](https://img.shields.io/github/license/Adorno-Lab/sas_robot_driver_unitree_z1)![Static Badge](https://img.shields.io/badge/ROS2-Jazzy-blue)![Static Badge](https://img.shields.io/badge/powered_by-DQ_Robotics-red)![Static Badge](https://img.shields.io/badge/SmartArmStack-green)![Static Badge](https://img.shields.io/badge/Ubuntu-24.04_LTS-orange)
+![GitHub License](https://img.shields.io/github/license/Adorno-Lab/sas_robot_driver_unitree_h1) ![Static Badge](https://img.shields.io/badge/ROS_2-Jazzy-blue) ![Static Badge](https://img.shields.io/badge/powered_by-DQ_Robotics-red) ![Static Badge](https://img.shields.io/badge/SmartArmStack-green) ![Static Badge](https://img.shields.io/badge/Ubuntu-24.04_LTS-orange)
 
-This repository contains a SAS driver for the Unitree H1, developed based on the drivers for the [Unitree B1](https://github.com/Adorno-Lab/sas_robot_driver_unitree_b1/tree/main) and [Unitree G1](https://github.com/Adorno-Lab/sas_robot_driver_unitree_g1/tree/main) both written by Juan José Quiroz Omaña. The H1 drivers are maintained by Daniel S. J. Derwent. For questions or issues, please contact [daniel.derwent@manchester.ac.uk](mailto:daniel.derwent@manchester.ac.uk).
+This repository contains a Smart Arm Stack (SAS) driver for the Unitree H1. It builds on the [Unitree B1](https://github.com/Adorno-Lab/sas_robot_driver_unitree_b1/tree/main) and [Unitree G1](https://github.com/Adorno-Lab/sas_robot_driver_unitree_g1/tree/main) drivers, both written by Juan José Quiroz Omaña. Daniel S. J. Derwent maintains the H1 driver. For questions or issues, contact [daniel.derwent@manchester.ac.uk](mailto:daniel.derwent@manchester.ac.uk).
 
 > [!WARNING]
-> As noted by Juan José Quiroz Omaña in the [unitree_drivers documentation](https://adorno-lab.github.io/unitree_drivers/), FSM IDs, balance-mode values, and other integer codes accepted by Unitree SDK2 functions are not portable across robots or firmware versions. The same integer can mean different things between firmware revisions of the same robot (for example, the Unitree G1's "Start" state has been observed at FSM ID 200, 500, 501, and 801 depending on firmware version and waist DoF configuration). This driver uses FSM codes (defined in `src/DriverUnitreeH1.hpp`) determined empirically through tests conducted on the H1 robots in our lab's possession. These values may not be appropriate for your H1.
-> Before using the driver, users should confirm the correct FSM/balance-mode values against the SDK `h1_loco_client.hpp` header and firmware installed on the specific robot you're commanding.
+> As described in the [unitree_drivers documentation](https://adorno-lab.github.io/unitree_drivers/), FSM IDs, balance-mode values, and other integer codes used by Unitree SDK 2 are not portable across robot models or firmware versions. The same integer can have different meanings across firmware revisions of one robot. For example, the Unitree G1's "Start" state has been observed at FSM IDs 200, 500, 501, and 801, depending on firmware version and waist DoF configuration.
+>
+> This driver uses FSM codes defined in `src/DriverUnitreeH1.hpp` that were determined empirically on H1 robots in our lab. They may not be appropriate for your robot. Before using the driver, verify the codes against the `h1_loco_client.hpp` header in your SDK and the firmware installed on the specific H1 you intend to operate.
 
 ## Structure of the driver
 
-Using these drivers, users can obtain live information from the robot's onboard sensors, (including IMU readings as well as motor positions, velocities, torques and casing temperatures) and can command the robot by setting upper body (arms and waist) joint position targets and high level torso velocity commands. Low-level control of individual leg motors is not currently supported. Velocity and torque control of the upper body are also not currently supported. 
+The driver is organized in layers:
 
-To access the onboard camera feed you should use the [Unitree Video Hub](https://github.com/Adorno-Lab/unitree_videohub_bridge) package by Juan José Quiroz Omaña.
+1. **Hardware interface — `DriverUnitreeH1`:** Wraps the Unitree SDK 2 components provided by the [unitree_drivers package](https://github.com/Adorno-Lab/unitree_drivers/tree/main). It handles the hardware-facing operations and exposes the H1's state and commands through a C++ API. The standalone examples use this layer directly.
+2. **SAS layer — `sas::RobotDriverUnitreeH1`:** Provides a robot-agnostic `sas::LeggedRobotDriver` interface that sits above the raw hardware interface. It describes the H1 as a floating base with five limbs: `left_leg`, `right_leg`, `waist`, `left_arm`, and `right_arm`.
+3. **ROS 2 driver — `sas::LeggedRobotDriverROS`:** Runs the `RobotDriverUnitreeH1` control loop, manages the driver lifecycle, applies mode-dependent command handling, and exposes the base and limbs through the standard SAS ROS 2 topics. The driver node uses the Unitree-facing layer for hardware communication; applications communicate with the driver through ROS 2 or the SAS Legged Robot Driver Client.
 
-The H1 driver mainly consists of two classes, each contained in their own files. These are:
+For ROS 2 and SAS-client applications, commands pass from the application through the interface to the control loop and then to the H1 hardware layer. Sensor and status data travel back through the same layers to the application. Standalone applications call the hardware-facing C++ API directly.
 
- - `DriverUnitreeH1` - Lower level class that handles communication with the robot firmware via driver components (aka the "lego classes") provided by the [unitree_drivers package](https://github.com/Adorno-Lab/unitree_drivers/tree/main). The source code for this class is available in the files `src/DriverUnitreeH1.cpp` and `src/DriverUnitreeH1.hpp`, and examples are available under `src/standalone_scripts/`. 
- - `sas::RobotDriverUnitreeH1` - Higher level class that wraps `DriverUnitreeH1` and provides a ROS interface using the [Smart Arm Stack](https://smartarmstack.github.io/) (SAS) framework. The source code for this class is available in the files `src/sas_robot_driver_unitree_h1.cpp` and `include/sas_robot_driver_unitree_h1/sas_robot_driver_unitree_h1.hpp`. Examples are available under `src/ROS2_scripts/`. 
+The package supports three ways to interface with the driver:
 
-The driver maintains a strict separation between the classes with respect to communications. All ROS2 communications with the user's applications (controllers etc) are handled by the `RobotDriverUnitreeH1` class, and all DDS communications with the robot's firmware are handled by the unitree_drivers lego classes. The `DriverUnitreeH1` class does not directly handle any communications. See `sas::RobotDriverUnitreeH1` documentation for a list of ROS2 topics generated by this class.
+- **Standalone C++:** Call `DriverUnitreeH1` directly. This does not require ROS 2, but the application must manage the driver's lifecycle and hardware interface.
+- **ROS 2 topics:** Run the ROS 2 driver node and publish commands to, and subscribe to state from, its topics. This gives applications direct control over ROS 2 communication. The H1 ROS 2 driver must already be running on the onboard computer for this interface to connect to it.
+- **SAS client:** Use `sas::LeggedRobotDriverClient` for base commands and state, along with a standard `sas::RobotDriverClient` for each limb. The client presents a C++ API over the standard SAS interface, so application code does not need to create and manage the driver's topics directly. The client still uses ROS 2 internally: its node must be spun, and the H1 ROS 2 driver must already be running.
 
-Example launch files are available for real robots (`launch/yellow_H1_launch.py`) and for a "dummy" robot (`launch/dummy_H1_launch.py`). The dummy launch file starts the driver in "dummy mode", which allows the drivers to be tested without being connected to the real hardware, which is useful for certain debugging operations. Dummy mode should never be used while connected to a real robot, because it may still command the connected robot to move, and dummy mode disables some warnings built into the driver (e.g., warning the user if communications with the hardware are interrupted).
+**We recommend the SAS client for most new applications.** It provides a consistent, robot-agnostic interface shared by other Adorno Lab legged-robot drivers. This allows users to develop applications that can be easily applied to any other supported robot. 
+
+The SAS driver framework also supports a configurable watchdog: a watchdog client can send periodic triggers, and the driver can be configured to stop the robot if those triggers stop arriving, such as when the connection to a control computer is lost. Configure and verify the watchdog for your system before relying on it as a safety measure.
+
+In the current H1 implementation, the ROS 2 and SAS interfaces support base velocity and height commands in `WALKING` mode, as well as upper-body joint-position targets (arms and waist). Individual leg joints cannot be commanded directly; the legs are controlled by the robot's locomotion system. Upper-body velocity and torque commands are not currently implemented. All interfaces expose joint positions, velocities, torques, and IMU readings.
+
+For access to the onboard camera feed, use the [Unitree Video Hub](https://github.com/Adorno-Lab/unitree_videohub_bridge) package by Juan José Quiroz Omaña.
+
+Launch files are provided for real hardware (`launch/real_H1_launch.py`) and for development/testing in dummy mode (`launch/dummy_H1_launch.py`). Dummy mode simulates selected data and disables some hardware-connection checks. Do not use it on a real robot or in any setup where its commands could reach real hardware.
 
 ## Documentation
 
-> [!CAUTION]
-> Documentation of this repository is ongoing. While the docs can be constructed following the steps below, some classes and functions are not currently explained in depth.
-
-You can build a local copy of the documentation for this repository using Doxygen. To do so, first clone the repository:
+To build the API documentation locally with Doxygen, clone the repository and its submodules:
 
 ```shell
-git clone git@github.com:Adorno-Lab/sas_robot_driver_unitree_h1.git --recursive
+git clone https://github.com/Adorno-Lab/sas_robot_driver_unitree_h1.git --recursive
 ```
 
-and install Doxygen and its prerequisites:
+Install Doxygen and Graphviz:
 
 ```shell
 sudo apt install doxygen graphviz
 ```
 
-Note that the Github-style alert boxes, such as the warning above, will not render correctly in your local copy of the docs unless your Doxygen version is 1.11.0 or later. Depending on your operating system version, apt may install older versions than this.
+Doxygen versions older than 1.11.0 will render the `> [!NOTE]` and `> [!WARNING]` alert syntax used in this README incorrectly. To enjoy them in their full glory, 1.11.0 or newer will be required.
 
-Then navigate to the repository and build the docs:
+From the repository root, build the documentation:
 
 ```shell
 cd sas_robot_driver_unitree_h1
 doxygen Doxyfile
 ```
 
-The docs will be generated inside the `build/docs` directory. Find and open the `build/docs/index.html` file in order to view the docs.
+The documentation is generated in `build/docs`. Open `build/docs/index.html` in a browser to view it.
 
 ## Installation
 
-To use the drivers on the real robot, first ensure that Docker is installed on the host computer and set up the H1 on a crane without powering it on yet. The robot is not currently connected to the internet, so all required files must be transferred from the host machine.
+To run the driver on a real robot, install Docker on the host computer. Keep the H1 powered off while preparing the container image. The robot may not have internet access, so the image must be built on the host and transferred to the robot.
 
-Begin by cloning this repository and its submodules:
+Clone this repository and its submodules:
 
 ```shell
-git clone git@github.com:Adorno-Lab/sas_robot_driver_unitree_h1.git --recursive
+git clone https://github.com/Adorno-Lab/sas_robot_driver_unitree_h1.git --recursive
 ```
 
-Since we presume that the robot is not connected to the internet, we will build the docker container locally and then transmit it to the robot via an ethernet cable or closed LAN connection. To build the container do:
+Build the Docker image locally:
 
 ```shell
 cd sas_robot_driver_unitree_h1
@@ -69,27 +78,27 @@ sh h1_driver_build.sh
 ```
 
 > [!NOTE]
-> The H1 has an x86_64 architecture, and the `h1_driver_build.sh` script presumes that your computer _also_ has an x86_64 architecture. If this is not the case, then you will need to build the container image using emulation.
+> The H1 uses an x86_64 architecture, and `h1_driver_build.sh` assumes that the host computer is also x86_64. If it is not, build the image using emulation.
 
-Then save the image to a tar file for transmission to the robot:
+Save the image to a tar archive so that it can be transferred to the robot:
 
 ```shell
 docker save -o h1_drivers.tar sas_robot_driver_unitree_h1:latest
 ```
 
-We're now ready to power on to robot and begin the file transfer process. Power the robot on following the [guidance from Unitree](https://support.unitree.com/home/en/H1_developer/quick_start) and connect it to your computer using either an Ethernet cable or local wireless network. Then, the required files can be transferred to the onboard computer using:
+Once the image is ready, power on the robot by following [Unitree's H1 quick-start instructions](https://support.unitree.com/home/en/H1_developer/quick_start). Connect the robot to the host computer using Ethernet or a local wireless network, then transfer the image to the robot:
 
 ```shell
 scp h1_drivers.tar unitree@<YOUR-ROBOTS-IP-ADDRESS>:~
 ```
 
-Once the files are in place, connect to the robot via SSH:
+Connect to the robot over SSH:
 
 ```shell
 ssh -X unitree@<YOUR-ROBOTS-IP-ADDRESS>
 ```
 
-and load the container image:
+Then load the image:
 
 ```shell
 docker load -i h1_drivers.tar
@@ -98,9 +107,9 @@ docker load -i h1_drivers.tar
 ## Running the drivers
 
 > [!WARNING]
-> The below command will cause the robot to start moving, including taking steps autonomously to maintain its balance! Before you execute it, make sure that the robot in [preparation mode / ready state](https://support.unitree.com/home/en/H1_developer/quick_start) with its feet touching the floor and its weight supported by a lifting device, and that everyone has retreated to a safe distance.
+> Starting the driver will cause the robot to move, including taking steps to maintain its balance. Before launching it, put the H1 in [preparation mode / ready state](https://support.unitree.com/home/en/H1_developer/quick_start), ensure its feet are on the floor and its weight is supported by a lifting device, and move everyone to a safe distance.
 
-From here, the drivers can be launched using:
+Launch the driver with:
 
 ```shell
 docker run \
@@ -115,11 +124,13 @@ docker run \
     sas_robot_driver_unitree_h1 <YOUR_ROBOT_NAME>
 ```
 
-where `<YOUR_ROS_DOMAIN_ID>` is your ROS domain ID (if this line is omitted, then a default value of 42 is used) and  `<YOUR_ROBOT_NAME>` is the name of your robot. While the ROS domain ID is an optional argument, the robot name is required. This is because the ROS2 nodes and topics will use your robot's name in their titles. This allows you to have multiple H1 robots on the same ROS domain without getting them mixed up. Any robot name is acceptable, except for `dummy` and `bash`, as these both trigger special cases for development purposes (see below).
+The inclusion of `-e ROS_DOMAIN_ID=<YOUR_ROS_DOMAIN_ID> \` in the above command is optional. Replace `<YOUR_ROS_DOMAIN_ID>` with your ROS domain ID to ensure that the driver uses the same domain as any other applications it needs to communicate with (_e.g._, controllers).; If omitted, the container uses the default value of `42`. 
 
-The drivers can be stopped at any time by executing `ctrl+c` in the terminal.
+By contrast, the parameter `<YOUR_ROBOT_NAME>` is required, and identifies the robot in its ROS 2 node and topic names. By giving each robot a unique name, users may run multiple independent H1 drivers in the same ROS domain while keeping their ROS2 topics separate. Do not use `dummy` or `bash` as the robot name; these values are reserved for development modes described below.
 
-If you wish to incorporate the drivers into a Docker compose file you're writing, you can add a driver service like so:
+Stop the driver by pressing `Ctrl+C` in the terminal.
+
+To run the driver with Docker Compose, add a service such as:
 
 ```yaml
 services:
@@ -140,7 +151,7 @@ services:
 
 ## Developer tools
 
-Once the drivers are installed, an interactive Bash session can be entered without automatically starting the drivers using:
+To open an interactive Bash session without starting the driver automatically, run:
 
 ```shell
 docker run \
@@ -155,15 +166,13 @@ docker run \
     sas_robot_driver_unitree_h1 bash
 ```
 
-A helper script is available to run from this repository's root directory, `sh h1_driver_dev_start.sh` which will start an interactive Bash session. This helper bind mounts the repository into the container, allowing for the rapid development and testing of changes. Be aware that this bind mount will override the files in the built container, meaning the software may have to be built again. This can be done using the alias
+From the repository root, `sh h1_driver_dev_start.sh` starts an interactive session and bind-mounts the repository into the container for development. The mount takes precedence over the files in the image, so rebuild the software after changing it. Inside the container, run the `build_and_source` alias to rebuild and source the workspace:
 
 ```shell
 build_and_source
 ```
 
-which is defined in the shell environment of the container.
-
-Similarly, the dummy driver can be launched using:
+To run the driver in dummy mode for development, use:
 
 ```shell
 docker run \
@@ -178,27 +187,23 @@ docker run \
     sas_robot_driver_unitree_h1 dummy
 ```
 
-The dummy driver is a development tool that allows the drivers to be launched on a computer that isn't connected to an H1 robot. This can be useful for verifying that the drivers are working as intended after any changes. The dummy driver spoofs certain data readouts (e.g., the IMU) and is not intended for use on a real robot, so it should never be used on the H1's onboard computer.
+Dummy mode allows developers to test the driver on a computer that is not connected to an H1. It simulates selected readings, such as IMU data, and is intended for development only. Never use dummy mode on a real robot or on the H1's onboard computer.
 
 
 ## Examples
 
-Examples are provided in standalone (`examples/standalone_examples/`), ROS 2 topic (`examples/ROS2_examples/`), and SAS client (`examples/client_examples/`) forms. Each form contains a movement sequence and a telemetry printer:
+Examples are provided for all three interfaces: standalone C++ (`examples/standalone_examples/`), ROS 2 topics (`examples/ROS2_examples/`), and the SAS client (`examples/client_examples/`). Each set contains a movement example and a telemetry printer:
 
-- Printer examples report joint positions, velocities and torques along with IMU data.
-- Movement examples raise and lower the base, move the arms, and walk forwards and backwards.
+- Printer examples report joint positions, velocities, and torques, as well as IMU data.
+- Movement examples raise and lower the base, move the arms, and walk forward and backward.
 
-Standalone executables are `standalone_printer_example` and `standalone_movement_example`; ROS 2 topic executables are `ROS2_printer_example` and `ROS2_movement_example`; SAS client executables are `client_printer_example` and `client_movement_example`.
-
-The client-based examples use a `LeggedRobotDriverClient` for base commands and telemetry, plus a standard `RobotDriverClient` for each commanded or monitored limb.
-
-To run the examples, you will need to first build the drivers on your H1 robot, see the instructions above for how to do this.
+To run the examples, first build the package on the H1 as described above. To run the ROS2 or SAS Client examples from another computer, build a local copy of the package on that computer as well.
 
 ### Standalone Examples
 
-The standalone examples (`/examples/standalone_examples/`) are used to demonstrate the use of the raw C++ interface, and to verify the continued functioning of the drivers after updates are made. They use the standalone C++ class `DriverUnitreeH1` without SAS or ROS functionality, and are fully self contained, with each example creating its own driver instance.
+The standalone examples in `examples/standalone_examples/` demonstrate the hardware-facing C++ API and can be used for a basic operational check after changes. They call `DriverUnitreeH1` directly, without the ROS 2 interface or SAS client layer, and each example manages its own driver instance.
 
-To run the standalone examples, first SSH into the robot and ensure that no other driver or example is currently running. Then start an interactive session:
+To run a standalone example, SSH into the robot and ensure that no other driver or example is running. Then open an interactive container session:
 
 ```shell
 docker run \
@@ -213,25 +218,34 @@ docker run \
     sas_robot_driver_unitree_h1 bash
 ```
 
-From there, you can run the standalone scripts using:
+> [!WARNING]
+> Running either of the examples will cause the robot to start moving!
+
+Run either executable:
 
 ```shell
 build/sas_robot_driver_unitree_h1/standalone_movement_example
 ```
 
-or 
+or:
 
 ```shell
 build/sas_robot_driver_unitree_h1/standalone_printer_example
 ```
 
-Pass the optional argument `--dummy` to any standalone example to use the dummy driver instead of starting a real robot driver, for example `build/sas_robot_driver_unitree_h1/standalone_movement_example --dummy`.
+Pass the optional `--dummy` argument to run an example with the dummy driver instead of connecting to a real robot. For example:
+
+```shell
+build/sas_robot_driver_unitree_h1/standalone_movement_example --dummy
+```
+
+The source files are `examples/standalone_examples/movement_example_standalone.cpp` and `examples/standalone_examples/printer_example_standalone.cpp`.
 
 ### ROS 2 Examples
 
-The ROS 2 examples demonstrate how a user can communicate with the drivers using ROS 2 topics. These examples require the driver process to already be running on the robot's onboard PC. The movement example publishes a walking-mode request and waits for command acceptance before sending motion targets. It returns the driver to IDLE when it finishes; it does not connect, initialize, deinitialize, or disconnect the driver itself.
+The ROS 2 examples demonstrate how to communicate with a running driver through ROS 2 topics. The driver must already be running on the H1's onboard computer. The movement example requests `WALKING` mode and waits for the driver to accept commands before sending motion targets. On completion, it requests `IDLE`. Neither of the ROS2 examples manage the driver's connection or lifecycle.
 
-To run these examples you will need two terminals. In the first terminal (hereafter the _driver terminal_) connect to the robot via SSH and launch the drivers:
+Use two terminals. In the first terminal (the _driver terminal_), SSH into the robot and launch the driver:
 
 ```shell
 docker run \
@@ -246,11 +260,11 @@ docker run \
     sas_robot_driver_unitree_h1 example
 ```
 
-Note that the command above assigns the robot the name `example`. This is what the example scripts will be looking for, but you can use different robot names by passing an optional parameter to the examples at runtime, see below.
+The command assigns the robot the name `example`, which is the default name used by the examples. If a different name is used, then users must pass the `robot_prefix` parameter to the example script at runtime as shown below.
 
-A second terminal (hereafter the _control terminal_) will be required to run the example. The control terminal process can be started on the H1's onboard computer via SSH (much like the driver launch above) or on another PC that is connected to the same network as the H1. If you wish to run the example scripts from a PC other than the onboard one, then that PC will need to have the driver software installed and built locally.
+Run the example from a second terminal (the _control terminal_). This terminal can be on the H1's onboard computer or on another computer connected to the same network. A remote control computer must have a local build of this package so that it can run the example executable from inside the Docker container. Whether the control terminal uses the onboard computer or a remote computer, the process is the same.
 
-Having connected to the onboard PC if you wish, start an interactive session in the control terminal using:
+Start an interactive session for the control terminal:
 
 ```shell
 docker run \
@@ -265,17 +279,20 @@ docker run \
     sas_robot_driver_unitree_h1 bash
 ```
 
-Note that the above command sets `--name unitree_h1_control_terminal` rather than `--name sas_robot_driver_unitree_h1` (which was used for all other calls to `docker run` in this documentation). That is because if the driver terminal and control terminal are both running on the robot's onboard PC then the containers must use different names to avoid conflicts.
+If both terminals run on the onboard computer, the driver and control containers must have different Docker names. The above command therefore assigns the name `unitree_h1_control_terminal` to the interactive session container.
 
-At this stage you can check that the two containers are communicating properly by entering:
+Check that the driver is discoverable from the control terminal:
 
 ```shell
 ros2 topic list
 ```
 
-in the control terminal. This should reveal the ROS2 topics generated by the driver running on the H1. If these topics are absent, then something has gone wrong and the next steps wont work.
+The command should list topics published by the H1 driver. If the driver topics are not present, resolve the ROS 2 network or domain configuration before continuing.
 
-Assuming that communications are working as they should, run the examples in the control terminal using:
+> [!WARNING]
+> Running either of the examples will cause the robot to start moving!
+
+Run either example from the control terminal:
 
 ```shell
 build/sas_robot_driver_unitree_h1/ROS2_movement_example
@@ -287,21 +304,21 @@ or
 build/sas_robot_driver_unitree_h1/ROS2_printer_example
 ```
 
-Both examples use `/sas_h1/example` as the default robot topic prefix. Override it for a differently named or namespaced driver, for example:
+Both examples use `/sas_h1/example` as the default topic prefix. Override it when the driver uses a different name or namespace:
 
 ```shell
 build/sas_robot_driver_unitree_h1/ROS2_movement_example --ros-args -p robot_prefix:=/sas_h1/my_robot
 ```
 
-The examples are implemented in `examples/ROS2_examples/movement_example_ros2.cpp` and `examples/ROS2_examples/printer_example_ros2.cpp`.
+The source files are `examples/ROS2_examples/movement_example_ros2.cpp` and `examples/ROS2_examples/printer_example_ros2.cpp`.
 
 ### SAS Client Examples
 
-The client examples perform the same movement and telemetry tasks through the SAS client objects, removing the need for the user to directly manage the communication over ROS2. 
+The SAS client examples perform the same movement and telemetry tasks through the client API. The client handles the standard topic subscriptions and publishers, so application code does not need to wire them up directly. As with other ROS 2 applications, the client node must be spun to receive state updates.
 
-The movement example uses `LeggedRobotDriverClient` for mode, base height, and twist, and one `RobotDriverClient` per upper-body limb. The printer uses the client getters for limb joint states and IMU data. 
+The movement example uses `LeggedRobotDriverClient` for the high-level mode, base height, and twist, and a `RobotDriverClient` for each upper-body limb. The printer uses client getters to read limb joint states and IMU data.
 
-Much like the ROS2 examples above, the SAS client examples require the driver process to already be running on the robot's onboard PC before they can be used. In the _driver terminal_, connect to the robot via SSH and launch the drivers:
+As with the ROS 2 topic examples, the SAS client examples require the driver to be running on the H1's onboard computer. In the _driver terminal_, SSH into the robot and launch the driver:
 
 ```shell
 docker run \
@@ -316,7 +333,7 @@ docker run \
     sas_robot_driver_unitree_h1 example
 ```
 
-In the _control terminal_ (either on the H1's onboard computer or on another PC that is connected to the same network), start an interactive session:
+In the _control terminal_ — on either the onboard computer or another computer on the same network — start an interactive session:
 
 ```shell
 docker run \
@@ -331,7 +348,10 @@ docker run \
     sas_robot_driver_unitree_h1 bash
 ```
 
-Then run the examples in the control terminal using:
+> [!WARNING]
+> Running either of the examples will cause the robot to start moving!
+
+Run either example in the control terminal:
 
 ```shell
 build/sas_robot_driver_unitree_h1/client_movement_example
@@ -343,8 +363,10 @@ or
 build/sas_robot_driver_unitree_h1/client_printer_example
 ```
 
-As before, these examples use `/sas_h1/example` as the default robot topic prefix. Override it if needed using:
+These examples also use `/sas_h1/example` as the default topic prefix. Override it if needed:
 
 ```shell
 build/sas_robot_driver_unitree_h1/client_movement_example --ros-args -p robot_prefix:=/sas_h1/my_robot
 ```
+
+The source files are `examples/client_examples/movement_example_client.cpp` and `examples/client_examples/printer_example_client.cpp`.

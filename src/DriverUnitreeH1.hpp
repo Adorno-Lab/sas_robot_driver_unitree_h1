@@ -41,12 +41,30 @@ using namespace DQ_robotics;
 using namespace Eigen;
 
 /**
+ * @file DriverUnitreeH1.hpp
+ * @brief Hardware-facing C++ interface for the Unitree H1.
+ */
+
+/**
  * @class DriverUnitreeH1
- * @brief Lower level class that handles communication with the robot firmware.
+ * @brief Manages the Unitree H1 hardware interface used by the standalone and SAS drivers.
  *
- * This class handles communication with the robot firmware via the driver components
- * provided by the [unitree_drivers package](https://github.com/Adorno-Lab/unitree_drivers/tree/main). 
- * Usage examples are available under `src/standalone_scripts/`. 
+ * This class coordinates the H1 locomotion client, arm SDK, and low-state observer provided by
+ * `unitree_drivers`. Call connect(), initialize(), and then use the state and command methods.
+ * During orderly shutdown, call deinitialize() before disconnect().
+ *
+ * The class exposes state for the waist, arms, and legs. Direct joint-position commands are
+ * supported only for the waist and arms; leg motion is controlled by the robot's locomotion
+ * system. The H1 backend currently implements upper-body position commands and planar torso
+ * velocity commands. Upper-body velocity and torque setters are present for API compatibility
+ * but are not implemented.
+ *
+ * Dummy mode is not a hardware-isolation mechanism: some getters return synthetic values and
+ * selected aggregate commands are ignored, but per-limb position commands are still forwarded to
+ * the arm SDK. Use dummy mode only when real hardware cannot receive those commands.
+ *
+ * Constructing this class does not start ROS 2. The SAS driver wraps it when a ROS 2 interface is
+ * required. The standalone examples are under `examples/standalone_examples/`.
  */
 class DriverUnitreeH1
 {
@@ -64,6 +82,7 @@ private:
     static constexpr std::chrono::duration<double> comms_timeout_chrono_sec_ {comms_timeout_sec_};
 
 protected:
+    /// Upper-body command mode selected by the constructor or change_control_mode().
     enum class MODE
     {
         POSITION_CONTROLLED,
@@ -73,6 +92,7 @@ protected:
     MODE current_mode_{MODE::POSITION_CONTROLLED};
     std::string current_mode_string_ = "position_controlled";
 
+    /// Lifecycle state used to validate hardware operations.
     enum class STATUS
     {
         IDLE,
@@ -124,6 +144,7 @@ protected:
         DAMP = 1,
     };
 
+    /// Unitree joint indices used by the low-level SDK data structures.
     std::array<JOINT_INDEX, 9> upper_body_joints_ = {
         JOINT_INDEX::kLeftShoulderPitch, JOINT_INDEX::kLeftShoulderRoll,
         JOINT_INDEX::kLeftShoulderYaw,    JOINT_INDEX::kLeftElbow,
@@ -153,9 +174,13 @@ public:
     DriverUnitreeH1(std::string network_interface, std::string control_mode, const std::shared_ptr<marinholab::sas::core::ShutdownSignaler> &shutdown_signaler);
     DriverUnitreeH1(std::string network_interface, const std::shared_ptr<marinholab::sas::core::ShutdownSignaler> &shutdown_signaler);
 
+    /// Establish the Unitree DDS channel and connect the low-state, arm, and locomotion components.
     void connect();
+    /// Initialize connected components and enable locomotion and arm control.
     void initialize();
+    /// Stop locomotion and deinitialize components; optionally request damping mode.
     void deinitialize();
+    /// Release communication resources after deinitialize().
     void disconnect();
 
     void change_control_mode(const std::string& new_mode);

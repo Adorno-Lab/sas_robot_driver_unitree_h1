@@ -51,7 +51,7 @@ namespace
 using LIMB = DriverUnitreeLowState::LIMB;
 
 /**
- * @brief One limb of the H1 (19 DoF).
+ * @brief Static description of one H1 limb.
  */
 struct H1Limb
 {
@@ -96,8 +96,8 @@ VectorXd _to_vectorxd(const std::vector<double>& values)
 /**
  * @brief Internal implementation details for the ROS 2 Unitree H1 driver wrapper.
  *
- * This private helper stores the underlying backend driver instance and the
- * runtime dummy-mode state used by the higher-level ROS 2 interface.
+ * This private helper stores the hardware backend and the SAS drivers created for
+ * the H1's limbs.
  */
 class RobotDriverUnitreeH1::Impl
 {
@@ -112,6 +112,13 @@ public:
 // Constructor and Lifecycle Functions
 // ###########################################
 
+/**
+ * @brief Construct the H1 adapter and its per-limb SAS drivers.
+ * @param configuration Hardware configuration, including DDS interface, initial control mode,
+ *        damping-on-deinit setting, and dummy-mode flag.
+ * @param shutdown_signaler Shared signal used to coordinate shutdown with the ROS control loop
+ *        and the underlying Unitree components.
+ */
 RobotDriverUnitreeH1::RobotDriverUnitreeH1(const RobotDriverUnitreeH1Configuration &configuration,
                                            const std::shared_ptr<ShutdownSignaler> &shutdown_signaler)
     :LeggedRobotDriver{shutdown_signaler},
@@ -150,8 +157,7 @@ void RobotDriverUnitreeH1::connect()
 }
 
 /**
- * @brief Disconnects from the robot hardware, freeing communications resources. This function 
- * is called automatically during teardown. Calls `DriverUnitreeH1::disconnect()`.
+ * @brief Release the Unitree communication resources after hardware deinitialization.
  */
 void RobotDriverUnitreeH1::disconnect()
 {
@@ -159,13 +165,10 @@ void RobotDriverUnitreeH1::disconnect()
 }
 
 /**
- * @brief Initialize the robot after the communication channels have been opened. This will start
- * the locomotion server, which will cause the robot to take steps autonomously if needed to
- * balance itself. 
- * 
- * After this function has been called, the robot will begin to respond to user commands.
- * 
- * Calls DriverUnitreeH1::initialize()
+ * @brief Initialize the H1 after the communication channels are connected.
+ *
+ * This starts the locomotion stack and enables arm control. The H1 may begin taking steps
+ * autonomously to maintain balance. After initialization, the driver can accept supported commands.
  */
 void RobotDriverUnitreeH1::initialize()
 {
@@ -173,8 +176,9 @@ void RobotDriverUnitreeH1::initialize()
 }
 
 /**
- * @brief Safely deinitialize the robot and bring motion to a safe shutdown state. This function 
- * is called automatically during teardown. Calls DriverUnitreeH1::deinitialize()
+ * @brief Stop locomotion and deinitialize the underlying hardware components.
+ *
+ * Depending on the configuration, deinitialization may put the robot into damping mode.
  */
 void RobotDriverUnitreeH1::deinitialize()
 {
@@ -187,8 +191,9 @@ void RobotDriverUnitreeH1::deinitialize()
 // ###########################################
 
 /**
- * @brief Read the latest imu orientation measurement.
- * @return A DQ containing the most recent orientation.
+ * @brief Read the latest orientation measurement from the H1 IMU.
+ * @return A normalized orientation quaternion in the IMU's world frame. Returns DQ(0) if the
+ *         low-state packet is invalid or contains a zero quaternion.
  */
 DQ RobotDriverUnitreeH1::get_orientation()
 {
@@ -218,8 +223,9 @@ DQ RobotDriverUnitreeH1::get_orientation()
 }
 
 /**
- * @brief Read the latest angular velocity measurement from the gyroscope.
- * @return A DQ containing the most recent angular velocity measurement.
+ * @brief Read the latest angular velocity measurement from the H1 gyroscope.
+ * @return A pure quaternion containing angular velocity in radians per second. Returns DQ(0)
+ *         if the low-state packet is invalid.
  */
 DQ RobotDriverUnitreeH1::get_angular_velocity()
 {
@@ -242,8 +248,9 @@ DQ RobotDriverUnitreeH1::get_angular_velocity()
 }
 
 /**
- * @brief Read the latest linear acceleration measurement from the accelerometer.
- * @return A DQ containing the most recent linear acceleration measurement.
+ * @brief Read the latest linear acceleration measurement from the H1 accelerometer.
+ * @return A pure quaternion containing raw acceleration in metres per second squared. The
+ *         accelerometer reading includes gravity. Returns DQ(0) if the packet is invalid.
  */
 DQ RobotDriverUnitreeH1::get_linear_acceleration()
 {
@@ -266,8 +273,8 @@ DQ RobotDriverUnitreeH1::get_linear_acceleration()
 }
 
 /**
- * @brief Get the high level modes supported by this driver.
- * @return A vector of supported modes.
+ * @brief Get the high-level modes supported by the H1 adapter.
+ * @return `{IDLE, WALKING}`. The H1 adapter does not expose a separate `STANDING` mode.
  */
 std::vector<LeggedRobotDriver::HIGH_LEVEL_MODE> RobotDriverUnitreeH1::get_supported_high_level_modes() const
 {
@@ -275,9 +282,11 @@ std::vector<LeggedRobotDriver::HIGH_LEVEL_MODE> RobotDriverUnitreeH1::get_suppor
 }
 
 /**
- * @brief Check if a given functionality is supported by this driver. Used by the base class to determine what
- * commands are accepted.
- * @return True if the functionality is supported, false if not.
+ * @brief Check support for an optional legged-robot capability.
+ * @param functionality Capability to query.
+ * @return True for planar twist and both base-height capability flags; false for base orientation,
+ *         measured twist, battery telemetry, and unknown values. The H1 mode set includes `WALKING`
+ *         but not `STANDING`.
  */
 bool RobotDriverUnitreeH1::is_supported(const LEGGED_FUNCTIONALITY &functionality) const
 {
@@ -302,9 +311,10 @@ bool RobotDriverUnitreeH1::is_supported(const LEGGED_FUNCTIONALITY &functionalit
 }
 
 /**
- * @brief Get a vector of limbs describing the robot's layout. Called by the base class to determine
- * what limbs the robot has.
- * @return A vector of limbs.
+ * @brief Return the H1 limb descriptions used by the SAS interface.
+ * @return Five limbs, in this order: `left_arm`, `right_arm`, `waist`, `left_leg`, `right_leg`.
+ *         Each entry includes its Unitree joint names and limb driver; the joint limits are set
+ *         on that driver.
  */
 std::vector<LeggedRobotDriver::LimbEntry> RobotDriverUnitreeH1::get_limbs() const
 {
@@ -312,8 +322,10 @@ std::vector<LeggedRobotDriver::LimbEntry> RobotDriverUnitreeH1::get_limbs() cons
 }
 
 /**
- * @brief Get a vector of bools describing whether each limb is commandable in the current mode.
- * @return A the vector of bools described above, in the order of the limbs in impl_->limbs_.
+ * @brief Return which H1 limbs support direct joint-position targets.
+ * @return One flag per get_limbs() entry, in the same order. The arms and waist are true; both
+ *         legs are false. Whether a target is active in the current mode is determined by
+ *         LeggedRobotDriverROS.
  */
 std::vector<bool> RobotDriverUnitreeH1::get_commandable_limbs() const
 {
@@ -333,9 +345,13 @@ std::vector<bool> RobotDriverUnitreeH1::get_commandable_limbs() const
    return commandable;
 }
 
+/**
+ * @brief Return the H1's supported base-height interval and nominal height.
+ * @return `{minimum, maximum, nominal}` in metres: `{0.6, 0.8, 0.7}`.
+ */
 std::tuple<double, double, double> RobotDriverUnitreeH1::get_base_height_limits() const
 {
-   // {min, max, nominal}
+   // The tuple order is {minimum, maximum, nominal}, in metres.
    return {0.6, 0.8, 0.7};
 }
 
@@ -344,8 +360,11 @@ std::tuple<double, double, double> RobotDriverUnitreeH1::get_base_height_limits(
 // ###########################################
 
 /**
- * @brief Update the high level control mode. Driver always starts in IDLE mode.
- * @return A LeggedRobotDriver::HIGH_LEVEL_MODE (IDLE, STANDING or WALKING).
+ * @brief Apply an H1 high-level mode change.
+ * @param mode Requested mode. Supported requests are `IDLE` and `WALKING`; `STANDING` is not
+ *        supported by this adapter.
+ * @note Stops the current planar motion before applying the mode change. The driver starts in `IDLE`.
+ * @throws std::runtime_error if `STANDING` is requested.
  */
 void RobotDriverUnitreeH1::_set_high_level_mode(const HIGH_LEVEL_MODE &mode)
 {
@@ -360,14 +379,15 @@ void RobotDriverUnitreeH1::_set_high_level_mode(const HIGH_LEVEL_MODE &mode)
       throw std::runtime_error("[RobotDriverUnitreeH1::_set_high_level_mode] Unitree H1 does not support standing mode!"); 
    }
 
-   // Then just return, because we don't actually need to do anything.
+   // Then just return, because we don't actually need to do anything (the mode flag is handled by the base class).
    return;
    
 }
 
 /**
- * @brief Set the target torso twist.
- * @param twist Desired twist represented as a dual quaternion twist.
+ * @brief Send a planar base-twist target to the H1 locomotion client.
+ * @param twist Desired dual-quaternion twist. The H1 command uses only linear x, linear y, and
+ *        angular z; other components are ignored. Units are metres per second and radians per second.
  */
 void RobotDriverUnitreeH1::set_target_twist(const DQ& twist)
 {
@@ -388,6 +408,7 @@ void RobotDriverUnitreeH1::set_target_twist(const DQ& twist)
  * This function is not supported because the high level Unitree API does
  * not contain functionality to control the robot's torso orientation directly.
  * @param r Target base orientation, unused.
+ * @throws std::logic_error because this capability is not supported.
  */
 void RobotDriverUnitreeH1::set_target_base_orientation(const DQ &/*r*/)
 {
@@ -395,8 +416,9 @@ void RobotDriverUnitreeH1::set_target_base_orientation(const DQ &/*r*/)
 }
 
 /**
- * @brief Set the robot stand height. Called by the LeggedRobotDriver control loop by default.
- * @param base_height Desired stand height in meters. Hardware clamps this to a safe range.
+ * @brief Send a base-height target to the Unitree locomotion client.
+ * @param base_height Desired height in metres. The SAS control loop clamps targets to the H1
+ *        limits of 0.6–0.8 m before calling this method.
  */
 void RobotDriverUnitreeH1::set_target_base_height(const double& base_height)
 {

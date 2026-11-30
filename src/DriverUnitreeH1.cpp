@@ -53,15 +53,15 @@ using namespace Eigen;
 // #############################################
 
 /**
- * @brief Construct a driver instance using the specified network interface and control mode.
- * @param network_interface Network interface used for Unitree DDS communication.
- * @param control_mode Active control mode. Supported values are
- *        "position_controlled", "velocity_controlled", and "torque_controlled".
- * @param ENTER_DAMPING_MODE_ON_DEINIT If true, damping mode is entered during deinitialization.
- * @param DUMMY_MODE If true, the driver starts in dummy mode.
- * @param shutdown_signaler Shared sas::ShutdownSignaler. Forwarded to driver components
- *        and polled every tick. Used to signal the driver to execute controlled shutdown.
- * @throws std::runtime_error if the supplied control mode string is invalid.
+ * @brief Construct the hardware interface with explicit control and dummy-mode settings.
+ * @param network_interface Network interface used by the Unitree DDS channel.
+ * @param control_mode Initial mode: "position_controlled", "velocity_controlled", or
+ *        "torque_controlled". The latter two modes are not currently implemented for joint commands.
+ * @param ENTER_DAMPING_MODE_ON_DEINIT Whether deinitialize() puts the robot into damping mode.
+ * @param DUMMY_MODE Whether selected state getters return simulated values and selected aggregate
+ *        commands become no-ops. This does not suppress per-limb position commands.
+ * @param shutdown_signaler Shared shutdown signaler passed to each Unitree driver component.
+ * @throws std::runtime_error if @p control_mode is not one of the supported strings.
  */
 DriverUnitreeH1::DriverUnitreeH1(std::string network_interface, 
                                  std::string control_mode, 
@@ -77,13 +77,12 @@ DriverUnitreeH1::DriverUnitreeH1(std::string network_interface,
 }
 
 /**
- * @brief Construct a driver instance using the specified network interface and control mode.
- * @param network_interface Network interface used for Unitree DDS communication.
- * @param control_mode Active control mode. Supported values are
- *        "position_controlled", "velocity_controlled", and "torque_controlled".
- * @param shutdown_signaler Shared sas::ShutdownSignaler. Forwarded to driver components
- *        and polled every tick. Used to signal the driver to execute controlled shutdown.
- * @throws std::runtime_error if the supplied control mode string is invalid.
+ * @brief Construct the hardware interface with the requested control mode.
+ * @param network_interface Network interface used by the Unitree DDS channel.
+ * @param control_mode Initial mode: "position_controlled", "velocity_controlled", or
+ *        "torque_controlled". The latter two modes are not currently implemented for joint commands.
+ * @param shutdown_signaler Shared shutdown signaler passed to each Unitree driver component.
+ * @throws std::runtime_error if @p control_mode is not one of the supported strings.
  */
 DriverUnitreeH1::DriverUnitreeH1(std::string network_interface, 
                                  std::string control_mode, 
@@ -96,10 +95,9 @@ DriverUnitreeH1::DriverUnitreeH1(std::string network_interface,
 }
 
 /**
- * @brief Construct a driver instance using the default position-control mode.
- * @param network_interface Network interface used for Unitree DDS communication.
- * @param shutdown_signaler Shared sas::ShutdownSignaler. Forwarded to driver components
- *        and polled every tick. Used to signal the driver to execute controlled shutdown.
+ * @brief Construct the hardware interface in position-control mode.
+ * @param network_interface Network interface used by the Unitree DDS channel.
+ * @param shutdown_signaler Shared shutdown signaler passed to each Unitree driver component.
  */
 DriverUnitreeH1::DriverUnitreeH1(std::string network_interface, 
                                  const std::shared_ptr<marinholab::sas::core::ShutdownSignaler> &shutdown_signaler)
@@ -112,13 +110,13 @@ DriverUnitreeH1::DriverUnitreeH1(std::string network_interface,
 }
 
 /**
- * @brief Perform the initialization steps shared by all constructor variants.
+ * @brief Store and validate configuration shared by all constructor overloads.
  * @param network_interface Network interface used for Unitree DDS communication.
- * @param control_mode Active control mode. Supported values are
- *        "position_controlled", "velocity_controlled", and "torque_controlled".
- * @param ENTER_DAMPING_MODE_ON_DEINIT If true, damping mode is entered during deinitialization.
- * @param DUMMY_MODE If true, the driver is initialized in passive dummy mode.
- * @throws std::runtime_error if the supplied control mode string is invalid.
+ * @param control_mode Initial mode: "position_controlled", "velocity_controlled", or
+ *        "torque_controlled". Velocity and torque commands are currently unsupported.
+ * @param ENTER_DAMPING_MODE_ON_DEINIT Whether deinitialize() requests the Unitree damping FSM.
+ * @param DUMMY_MODE Whether dummy behavior is enabled.
+ * @throws std::runtime_error if @p control_mode is not one of the supported strings.
  */
 void DriverUnitreeH1::common_construction_tasks_(std::string network_interface, 
                                                 std::string control_mode, 
@@ -148,13 +146,10 @@ void DriverUnitreeH1::common_construction_tasks_(std::string network_interface,
 }
 
 /**
- * @brief Connect to the Unitree H1 communication channels and locomotion client.
+ * @brief Connect the hardware-facing Unitree driver components.
  *
- * This initializes the DDS channel factory, brings up the low-state observer,
- * connects the arm SDK, and starts the loco client used for torso and stand-height
- * commands.
- *
- * @throws std::runtime_error if the underlying subscriber or client initialization fails.
+ * This initializes the Unitree DDS channel factory and connects the low-state observer,
+ * arm SDK, and locomotion client. Call initialize() after this method succeeds.
  */
 void DriverUnitreeH1::connect(){
 
@@ -187,13 +182,12 @@ void DriverUnitreeH1::connect(){
 }
 
 /**
- * @brief Initialize the robot after communication has been established.
+ * @brief Initialize the hardware after connect() has succeeded.
  *
- * This prepares the locomotion stack and arm-control interfaces for active motion
- * commands, and transitions the driver into the initialized state.
+ * This initializes the low-state observer and locomotion client, moves the FSM to the state "START",
+ * and enables arm control. It blocks until the arm SDK reports that control is enabled.
  *
- * @throws std::runtime_error if the driver has not connected before initialization,
- *         or if the low-level startup sequence fails.
+ * @throws std::runtime_error if the driver is not in the connected state or a component fails.
  */
 void DriverUnitreeH1::initialize(){
     std::cout << "Initializing..." << std::endl;
@@ -227,9 +221,11 @@ void DriverUnitreeH1::initialize(){
 }
 
 /**
- * @brief Deinitializes the robot safely.
- *        Stops locomotion, optionally enters damping mode (if set), and places the upper body into a safe state.
- *        This function must not throw exceptions because it may be invoked during shutdown.
+ * @brief Stop locomotion and deinitialize the connected components.
+ *
+ * A zero locomotion command is sent first. If configured at construction, the method then requests
+ * the damping state before deinitializing the arm SDK, locomotion client, and low-state observer.
+ * Component exceptions are caught and reported rather than propagated.
  */
 void DriverUnitreeH1::deinitialize(){
     // This function may be called by the SAS destructor; therefore, it must remain exception-safe.
@@ -286,11 +282,10 @@ void DriverUnitreeH1::deinitialize(){
 }
 
 /**
- * @brief Disconnect from the Unitree robot and release communication resources.
+ * @brief Disconnect the hardware components and release Unitree communication resources.
  *
- * This method closes the robot communication channels and releases the shared
- * channel factory resources. It is designed to remain exception-safe because it
- * will be called during teardown.
+ * Call this after deinitialize(). If the driver is not in the deinitialized state, the method
+ * reports the invalid lifecycle state and returns without disconnecting.
  */
 void DriverUnitreeH1::disconnect(){
     // This function may be called by the SAS destructor; therefore, it must remain exception-safe.
@@ -388,9 +383,10 @@ VectorXd DriverUnitreeH1::get_all_upper_body_joint_torques() const
 }
 
 /**
- * @brief Return the current joint positions for a given limb.
- * @param limb The limb in question
- * @return A VectorXd containing the upper-body joint positions in radians.
+ * @brief Read the current joint positions for one H1 limb.
+ * @param limb Limb whose state is requested.
+ * @return Joint positions in radians, in the order defined for @p limb by Unitree.
+ *         The H1 has four joints per arm, one waist joint, and five joints per leg.
  * @throws std::runtime_error if the driver is not initialized.
  */
 VectorXd DriverUnitreeH1::get_joint_positions(DriverUnitreeLowState::LIMB limb) const {
@@ -411,9 +407,9 @@ VectorXd DriverUnitreeH1::get_joint_positions(DriverUnitreeLowState::LIMB limb) 
 }
 
 /**
- * @brief Return the current joint velocities for a given limb.
- * @param limb The limb in question
- * @return A VectorXd containing the upper-body joint velocities in radians per second.
+ * @brief Read the current joint velocities for one H1 limb.
+ * @param limb Limb whose state is requested.
+ * @return Joint velocities in radians per second, in the order defined for @p limb by Unitree.
  * @throws std::runtime_error if the driver is not initialized.
  */
 VectorXd DriverUnitreeH1::get_joint_velocities(DriverUnitreeLowState::LIMB limb) const {
@@ -433,9 +429,9 @@ VectorXd DriverUnitreeH1::get_joint_velocities(DriverUnitreeLowState::LIMB limb)
 }
 
 /**
- * @brief Return the current joint torques for a given limb.
- * @param limb The limb in question
- * @return A VectorXd containing the upper-body joint torques in newton meters.
+ * @brief Read the current joint torques for one H1 limb.
+ * @param limb Limb whose state is requested.
+ * @return Joint torques in newton-metres, in the order defined for @p limb by Unitree.
  * @throws std::runtime_error if the driver is not initialized.
  */
 VectorXd DriverUnitreeH1::get_joint_torques(DriverUnitreeLowState::LIMB limb) const
@@ -455,10 +451,11 @@ VectorXd DriverUnitreeH1::get_joint_torques(DriverUnitreeLowState::LIMB limb) co
 }
 
 /**
- * @brief Return the current casing temperatures for all joints.
+ * @brief Read the casing temperatures of the upper-body joints.
  * @return A VectorXd containing the joint temperatures in degrees Celsius.
  *         waist [0], left arm [1–4], and right arm [5–8].
- * @throws std::runtime_error if the driver is not initialized or the state connection has timed out.
+ * @throws std::runtime_error if the driver is not initialized, the telemetry dimensions are invalid,
+ *         or the low-state observer cannot provide the requested values.
  */
 VectorXd DriverUnitreeH1::get_all_upper_body_joint_temperatures() const
 {
@@ -466,9 +463,9 @@ VectorXd DriverUnitreeH1::get_all_upper_body_joint_temperatures() const
         throw std::runtime_error("[DriverUnitreeH1::get_all_upper_body_joint_temperatures] Function called when robot is not properly initialized!");
     }
 
-    // If this is the dummy driver, then return all zeros.
+    // Dummy mode returns one zero for each upper-body joint.
     if(is_dummy_){
-        return VectorXd::Zero(robot_joints_.size());
+        return VectorXd::Zero(upper_body_joints_.size());
     }
 
     const VectorXd waist_temps_C = low_state_.get_joint_temperatures(DriverUnitreeLowState::LIMB::WAIST);
@@ -490,13 +487,14 @@ VectorXd DriverUnitreeH1::get_all_upper_body_joint_temperatures() const
 }
 
 // --------------------------------------------
-//  IMU getter functions
+//  Base and IMU state getters
 // --------------------------------------------
 
 /**
  * @brief Return the current torso velocity estimate.
- * @return A 3-vector containing {vx, vy, omega} in the robot frame.
- * @throws std::runtime_error if the driver is not initialized or the state connection has timed out.
+ * @return A 3-vector {vx, vy, omega} in the robot frame. This method is not implemented and
+ *         currently returns zeros after printing a diagnostic message.
+ * @throws std::runtime_error if the driver is not initialized.
  */
 VectorXd DriverUnitreeH1::get_torso_velocity() const {
     
@@ -509,9 +507,10 @@ VectorXd DriverUnitreeH1::get_torso_velocity() const {
 }
 
 /**
- * @brief Return the most recent IMU sample from the low-state observer.
- * @return The latest IMU data packet, including quaternion orientation,
- *         angular velocity, linear acceleration, and Euler angles when available.
+ * @brief Read the most recent IMU sample from the low-state observer.
+ * @return The latest IMU packet, including orientation quaternion, gyroscope, accelerometer,
+ *         Euler angles, and a validity flag. In dummy mode, returns a valid identity orientation
+ *         with zero angular velocity and acceleration.
  * @throws std::runtime_error if the driver is not initialized.
  */
 DriverUnitreeLowState::IMUData DriverUnitreeH1::get_IMU_data() const {
@@ -542,8 +541,7 @@ DriverUnitreeLowState::IMUData DriverUnitreeH1::get_IMU_data() const {
 
 /**
  * @brief Read the battery state of charge.
- * @return Battery charge percentage.
- * @throws std::runtime_error if the current firmware does not provide a usable battery-state payload.
+ * @throws std::runtime_error This capability is not currently supported by the available H1 telemetry.
  */
 int DriverUnitreeH1::get_battery_state_of_charge() const {
     
@@ -554,8 +552,7 @@ int DriverUnitreeH1::get_battery_state_of_charge() const {
 
 /**
  * @brief Read the battery temperature measurements.
- * @return A 2-element VectorXd containing the battery temperatures in degrees Celsius.
- * @throws std::runtime_error if the current firmware does not provide a valid battery-temperature payload.
+ * @throws std::runtime_error This capability is not currently supported by the available H1 telemetry.
  */
 VectorXd DriverUnitreeH1::get_battery_temperatures() const {
     
@@ -569,8 +566,8 @@ VectorXd DriverUnitreeH1::get_battery_temperatures() const {
 // --------------------------------------------
 
 /**
- * @brief Return the current stand height in meters.
- * @return The current stand-height in meters.
+ * @brief Read the current base height in metres.
+ * @return Base height in metres. In dummy mode, the reported height is fixed at 0.7 m.
  */
 float DriverUnitreeH1::get_stand_height() const {
     
@@ -584,8 +581,10 @@ float DriverUnitreeH1::get_stand_height() const {
 }
 
 /**
- * @brief Set the robot stand height in meters.
- * @param desired_height Desired stand-height.
+ * @brief Set the target base height.
+ * @param desired_height Target height in metres. This method forwards the value to the Unitree
+ *        locomotion client without local clamping; the SAS control loop clamps its targets before
+ *        calling the hardware interface. In dummy mode, the command is ignored.
  */
 void DriverUnitreeH1::set_stand_height(const float desired_height){
 
@@ -602,9 +601,9 @@ void DriverUnitreeH1::set_stand_height(const float desired_height){
 // --------------------------------------------
 
 /**
- * @brief Change the active upper-body control mode at runtime.
- * @param new_mode Supported mode string: "position_controlled",
- *        "velocity_controlled", or "torque_controlled".
+ * @brief Select the joint-control mode used by subsequent command methods.
+ * @param new_mode One of "position_controlled", "velocity_controlled", or "torque_controlled".
+ *        Velocity and torque command methods are currently unimplemented.
  * @throws std::runtime_error if the driver is not initialized or the mode string is invalid.
  */
 void DriverUnitreeH1::change_control_mode(const std::string& new_mode) {
@@ -631,6 +630,11 @@ void DriverUnitreeH1::change_control_mode(const std::string& new_mode) {
 
 }
 
+/**
+ * @brief Return the currently selected joint-control mode.
+ * @return The mode string: "position_controlled", "velocity_controlled", or "torque_controlled".
+ * @throws std::runtime_error if the driver is not initialized.
+ */
 std::string DriverUnitreeH1::get_control_mode() {
     
     if(current_status_!=STATUS::INITIALIZED){
@@ -641,11 +645,12 @@ std::string DriverUnitreeH1::get_control_mode() {
 }
 
 /**
- * @brief Send position commands to all upper-body joints. Convenience function for when C++ interface is used standalone.
+ * @brief Send position targets to the waist and both arms.
  * @param desired_joint_positions_rad Nine joint positions in radians:
  *        waist [0], left arm [1–4], and right arm [5–8].
  * @throws std::invalid_argument if the input does not contain nine elements.
- * @throws std::runtime_error if the driver is not initialised or is not in position control mode.
+ * @throws std::runtime_error if the driver is not initialized or is not in position-control mode.
+ * @note In dummy mode, a correctly sized target is ignored.
  */
 void DriverUnitreeH1::set_all_upper_body_joint_positions(const VectorXd& desired_joint_positions_rad) {
     if (desired_joint_positions_rad.size() != 9) {
@@ -667,11 +672,13 @@ void DriverUnitreeH1::set_all_upper_body_joint_positions(const VectorXd& desired
 }
 
 /**
- * @brief Send velocity commands to all upper-body joints. Convenience function for when C++ interface is used standalone.
+ * @brief Send velocity targets to the waist and both arms.
  * @param desired_joint_velocities_radps Nine joint velocities in radians per second:
  *        waist [0], left arm [1–4], and right arm [5–8].
  * @throws std::invalid_argument if the input does not contain nine elements.
- * @throws std::runtime_error if the driver is not initialised or is not in velocity control mode.
+ * @throws std::runtime_error if the driver is not initialized, is not in velocity-control mode,
+ *         or the underlying per-limb setter rejects the request.
+ * @note Velocity control is not implemented by the current H1 backend; this method currently throws.
  */
 void DriverUnitreeH1::set_all_upper_body_joint_velocities(const VectorXd& desired_joint_velocities_radps) {
     if (desired_joint_velocities_radps.size() != 9) {
@@ -689,11 +696,13 @@ void DriverUnitreeH1::set_all_upper_body_joint_velocities(const VectorXd& desire
 }
 
 /**
- * @brief Send torque commands to all upper-body joints. Convenience function for when C++ interface is used standalone.
+ * @brief Send torque targets to the waist and both arms.
  * @param desired_joint_torques_Nm Nine joint torques in Newton meters:
  *        waist [0], left arm [1–4], and right arm [5–8].
  * @throws std::invalid_argument if the input does not contain nine elements.
- * @throws std::runtime_error if the driver is not initialised or is not in torque control mode.
+ * @throws std::runtime_error if the driver is not initialized, is not in torque-control mode,
+ *         or the underlying per-limb setter rejects the request.
+ * @note Torque control is not implemented by the current H1 backend; this method currently throws.
  */
 void DriverUnitreeH1::set_all_upper_body_joint_torques(const VectorXd& desired_joint_torques_Nm) {
     if (desired_joint_torques_Nm.size() != 9) {
@@ -710,11 +719,12 @@ void DriverUnitreeH1::set_all_upper_body_joint_torques(const VectorXd& desired_j
 }
 
 /**
- * @brief Send position commands to the joints in a particular limb.
- * @param desired_joint_positions_rad Desired joint positions in radians.
- * @param limb The limb in question
+ * @brief Send position targets to the joints of one limb.
+ * @param desired_joint_positions_rad Target joint positions in radians and in Unitree's order for @p limb.
+ * @param limb Limb to command. Only the waist and arms are directly commandable.
  * @throws std::runtime_error if the driver is not initialized or the active mode is not
  *         position control.
+ * @throws std::logic_error if @p limb is a leg, which cannot be commanded directly.
  */
 void DriverUnitreeH1::set_joint_positions(const VectorXd& desired_joint_positions_rad, DriverUnitreeLowState::LIMB limb) {
     
@@ -749,11 +759,12 @@ void DriverUnitreeH1::set_joint_positions(const VectorXd& desired_joint_position
 }
 
 /**
- * @brief Send velocity commands to the joints in a particular limb.
- * @param desired_joint_velocities_rad_per_sec Desired joint velocities in radians per second.
- * @param limb The limb in question
- * @throws std::runtime_error if the driver is not initialized or the active mode is not
- *         velocity control
+ * @brief Send velocity targets to one limb (currently unsupported).
+ * @param desired_joint_velocities_rad_per_sec Requested joint velocities in radians per second.
+ * @param limb Limb to command. The current implementation does not use this argument.
+ * @throws std::runtime_error if the driver is not initialized, the selected mode is not
+ *         velocity control, the input does not have the implementation's expected size, or
+ *         because velocity control is not implemented.
  */
 void DriverUnitreeH1::set_joint_velocities(const VectorXd& desired_joint_velocities_rad_per_sec, DriverUnitreeLowState::LIMB /*limb*/) {
     
@@ -769,17 +780,18 @@ void DriverUnitreeH1::set_joint_velocities(const VectorXd& desired_joint_velocit
         throw std::runtime_error("[DriverUnitreeH1::set_joint_velocities] Input has incorrect size! (got "+std::to_string(desired_joint_velocities_rad_per_sec.size())+", expected "+std::to_string(upper_body_joints_.size())+")");
     }
 
-    // As of 05/10/26, the unitree drivers submodule does not support velocity control of the arms.
+    // Velocity control is not implemented by the current Unitree H1 backend.
     throw std::runtime_error("[DriverUnitreeH1::set_joint_velocities] This function has not been implemented yet on this branch!");
     
 }
 
 /**
- * @brief Send torque commands to the joints in a particular limb.
- * @param desired_joint_torques_Nm Desired joint torques in newton-metres.
- * @param limb The limb in question
- * @throws std::runtime_error if the driver is not initialized or the active mode is not
- *         torque control
+ * @brief Send torque targets to one limb (currently unsupported).
+ * @param desired_joint_torques_Nm Requested joint torques in newton-metres.
+ * @param limb Limb to command. The current implementation does not use this argument.
+ * @throws std::runtime_error if the driver is not initialized, the selected mode is not
+ *         torque control, the input does not have the implementation's expected size, or
+ *         because torque control is not implemented.
  */
 void DriverUnitreeH1::set_joint_torques(const VectorXd& desired_joint_torques_Nm, DriverUnitreeLowState::LIMB /*limb*/) {
     
@@ -795,15 +807,16 @@ void DriverUnitreeH1::set_joint_torques(const VectorXd& desired_joint_torques_Nm
         throw std::runtime_error("[DriverUnitreeH1::set_joint_torques] Input has incorrect size! (got "+std::to_string(desired_joint_torques_Nm.size())+", expected "+std::to_string(upper_body_joints_.size())+")");
     }
 
-    // As of 05/10/26, the unitree drivers submodule does not support velocity control of the arms.
+    // Torque control is not implemented by the current Unitree H1 backend.
     throw std::runtime_error("[DriverUnitreeH1::set_joint_torques] This function has not been implemented yet on this branch!");
 }
 
 /**
- * @brief Send a torso-velocity command to the locomotion client.
- * @param desired_torso_velocity_mps_radps 3-vector containing the desired torso motion
- *        in the robot frame as {vx, vy, omega}.
+ * @brief Send a planar base-velocity target to the locomotion client.
+ * @param desired_torso_velocity_mps_radps Three values in the robot frame: forward and lateral
+ *        velocity in metres per second, followed by yaw rate in radians per second.
  * @throws std::runtime_error if the driver is not initialized or the input size is not 3.
+ * @note In dummy mode, a correctly sized command is ignored.
  */
 void DriverUnitreeH1::set_torso_velocity(const VectorXd& desired_torso_velocity_mps_radps) {
 

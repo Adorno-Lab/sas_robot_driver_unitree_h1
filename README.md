@@ -155,9 +155,15 @@ docker run \
     sas_robot_driver_unitree_h1 bash
 ```
 
-A helper script is available to run from this repository's root directory, `sh h1_driver_dev_start.sh` which will start an interactive Bash session. This helper bind mounts the repository into the container, allowing for the rapid development and testing of changes.
+A helper script is available to run from this repository's root directory, `sh h1_driver_dev_start.sh` which will start an interactive Bash session. This helper bind mounts the repository into the container, allowing for the rapid development and testing of changes. Be aware that this bind mount will override the files in the built container, meaning the software may have to be built again. This can be done using the alias
 
-Likewise, the dummy driver can be launched using:
+```shell
+build_and_source
+```
+
+which is defined in the shell environment of the container.
+
+Similarly, the dummy driver can be launched using:
 
 ```shell
 docker run \
@@ -177,10 +183,14 @@ The dummy driver is a development tool that allows the drivers to be launched on
 
 ## Examples
 
-Example programs in this repository are divided into two groups: standalone examples (under `examples/standalone_examples/`) and ROS 2 examples (under `examples/ROS2_examples/`). Each set contains movement and telemetry examples:
+Examples are provided in standalone (`examples/standalone_examples/`), ROS 2 topic (`examples/ROS2_examples/`), and SAS client (`examples/client_examples/`) forms. Each form contains a movement sequence and a telemetry printer:
 
-- `printer_example` -> Prints joint positions, velocities and torques as well as IMU data. Motor temperatures are not currently published by the ROS 2 driver interface.
-- `movement_example` -> Guides the robot through a sequence of movements to demonstrate driver functionalities. These include raising and lowering the base height, moving the arms, and walking backwards and forwards.
+- Printer examples report joint positions, velocities and torques along with IMU data.
+- Movement examples raise and lower the base, move the arms, and walk forwards and backwards.
+
+Standalone executables are `standalone_printer_example` and `standalone_movement_example`; ROS 2 topic executables are `ROS2_printer_example` and `ROS2_movement_example`; SAS client executables are `client_printer_example` and `client_movement_example`.
+
+The client-based examples use a `LeggedRobotDriverClient` for base commands and telemetry, plus a standard `RobotDriverClient` for each commanded or monitored limb.
 
 To run the examples, you will need to first build the drivers on your H1 robot, see the instructions above for how to do this.
 
@@ -188,26 +198,38 @@ To run the examples, you will need to first build the drivers on your H1 robot, 
 
 The standalone examples (`/examples/standalone_examples/`) are used to demonstrate the use of the raw C++ interface, and to verify the continued functioning of the drivers after updates are made. They use the standalone C++ class `DriverUnitreeH1` without SAS or ROS functionality, and are fully self contained, with each example creating its own driver instance.
 
-To run the standalone examples, first SSH into the robot and ensure that no other driver or example is currently running. Then start an interactive session using the helper script:
+To run the standalone examples, first SSH into the robot and ensure that no other driver or example is currently running. Then start an interactive session:
 
 ```shell
-sh h1_driver_dev_start.sh
+docker run \
+    -it \
+    --name sas_robot_driver_unitree_h1 \
+    --rm \
+    --privileged \
+    --network host \
+    --ipc host \
+    --stop-timeout 40 \
+    -e ROS_DOMAIN_ID=<YOUR_ROS_DOMAIN_ID> \
+    sas_robot_driver_unitree_h1 bash
 ```
 
 From there, you can run the standalone scripts using:
 
 ```shell
-cd sas_robot_driver_unitree_h1/
-build/sas_robot_driver_unitree_h1/<executable_name>
+build/sas_robot_driver_unitree_h1/standalone_movement_example
 ```
 
-For example, `build/sas_robot_driver_unitree_h1/movement_example` runs `examples/standalone_examples/movement_example.cpp`. 
+or 
 
-Pass the optional argument `--dummy` to any standalone example to use the dummy driver instead of starting a real robot driver, for example `build/sas_robot_driver_unitree_h1/movement_example --dummy`.
+```shell
+build/sas_robot_driver_unitree_h1/standalone_printer_example
+```
+
+Pass the optional argument `--dummy` to any standalone example to use the dummy driver instead of starting a real robot driver, for example `build/sas_robot_driver_unitree_h1/standalone_movement_example --dummy`.
 
 ### ROS 2 Examples
 
-The ROS 2 examples use the SAS/ROS 2 driver interface and require the driver process to already be running on the robot. The movement example publishes a walking-mode request and waits for command acceptance before sending motion targets. It returns the driver to IDLE when it finishes; it does not connect, initialize, deinitialize, or disconnect the driver itself.
+The ROS 2 examples demonstrate how a user can communicate with the drivers using ROS 2 topics. These examples require the driver process to already be running on the robot's onboard PC. The movement example publishes a walking-mode request and waits for command acceptance before sending motion targets. It returns the driver to IDLE when it finishes; it does not connect, initialize, deinitialize, or disconnect the driver itself.
 
 To run these examples you will need two terminals. In the first terminal (hereafter the _driver terminal_) connect to the robot via SSH and launch the drivers:
 
@@ -272,3 +294,57 @@ build/sas_robot_driver_unitree_h1/ROS2_movement_example --ros-args -p robot_pref
 ```
 
 The examples are implemented in `examples/ROS2_examples/movement_example_ros2.cpp` and `examples/ROS2_examples/printer_example_ros2.cpp`.
+
+### SAS Client Examples
+
+The client examples perform the same movement and telemetry tasks through the SAS client objects, removing the need for the user to directly manage the communication over ROS2. 
+
+The movement example uses `LeggedRobotDriverClient` for mode, base height, and twist, and one `RobotDriverClient` per upper-body limb. The printer uses the client getters for limb joint states and IMU data. 
+
+Much like the ROS2 examples above, the SAS client examples require the driver process to already be running on the robot's onboard PC before they can be used. In the _driver terminal_, connect to the robot via SSH and launch the drivers:
+
+```shell
+docker run \
+    -it \
+    --name sas_robot_driver_unitree_h1 \
+    --rm \
+    --privileged \
+    --network host \
+    --ipc host \
+    --stop-timeout 40 \
+    -e ROS_DOMAIN_ID=<YOUR_ROS_DOMAIN_ID> \
+    sas_robot_driver_unitree_h1 example
+```
+
+In the _control terminal_ (either on the H1's onboard computer or on another PC that is connected to the same network), start an interactive session:
+
+```shell
+docker run \
+    -it \
+    --name unitree_h1_control_terminal \
+    --rm \
+    --privileged \
+    --network host \
+    --ipc host \
+    --stop-timeout 40 \
+    -e ROS_DOMAIN_ID=<YOUR_ROS_DOMAIN_ID> \
+    sas_robot_driver_unitree_h1 bash
+```
+
+Then run the examples in the control terminal using:
+
+```shell
+build/sas_robot_driver_unitree_h1/client_movement_example
+```
+
+or
+
+```shell
+build/sas_robot_driver_unitree_h1/client_printer_example
+```
+
+As before, these examples use `/sas_h1/example` as the default robot topic prefix. Override it if needed using:
+
+```shell
+build/sas_robot_driver_unitree_h1/client_movement_example --ros-args -p robot_prefix:=/sas_h1/my_robot
+```

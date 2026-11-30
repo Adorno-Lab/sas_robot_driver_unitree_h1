@@ -157,14 +157,14 @@ int main(int argc, char* argv[])
 
     // Create the ROS2 node
     rclcpp::init(argc, argv);
-    auto node = std::make_shared<rclcpp::Node>("h1_printer_example");
+    auto node = std::make_shared<rclcpp::Node>("h1_ros2_printer_example");
     const std::string robot_prefix = node->declare_parameter<std::string>("robot_prefix", "/sas_h1/example");
 
     // Setup joint subscriptions for each relevant limb
     std::array<LimbState, 3> limbs{{
-        {"waist", 1},
-        {"left_arm", 4},
-        {"right_arm", 4}}};
+        {"waist", 1, {}, {}, {}, false},
+        {"left_arm", 4, {}, {}, {}, false},
+        {"right_arm", 4, {}, {}, {}, false}}};
     std::array<rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr, 3> joint_subscriptions;
     for (std::size_t i = 0; i < limbs.size(); ++i) {
         auto* limb = &limbs[i];

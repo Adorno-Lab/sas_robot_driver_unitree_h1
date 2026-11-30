@@ -165,12 +165,12 @@ function(add_h1_example target source)
   target_link_libraries(${target} ${PROJECT_NAME})
 endfunction()
 
-add_h1_example(movement_example
-  examples/standalone_examples/movement_example.cpp
+add_h1_example(standalone_movement_example
+  examples/standalone_examples/movement_example_standalone.cpp
 )
 
-add_h1_example(printer_example
-  examples/standalone_examples/printer_example.cpp
+add_h1_example(standalone_printer_example
+  examples/standalone_examples/printer_example_standalone.cpp
 )
 
 add_h1_example(ROS2_movement_example
@@ -193,6 +193,46 @@ ament_target_dependencies(ROS2_printer_example
   rclcpp
   geometry_msgs
   sensor_msgs
+)
+
+add_h1_example(client_movement_example
+  examples/client_examples/movement_example_client.cpp
+)
+
+target_link_libraries(client_movement_example
+  Eigen3::Eigen
+  ${DQROBOTICS_LIBRARY}
+)
+
+ament_target_dependencies(client_movement_example
+  rclcpp
+  geometry_msgs
+  sensor_msgs
+  std_msgs
+  sas_core
+  sas_common
+  sas_robot_driver
+  sas_legged_msgs
+)
+
+add_h1_example(client_printer_example
+  examples/client_examples/printer_example_client.cpp
+)
+
+target_link_libraries(client_printer_example
+  Eigen3::Eigen
+  ${DQROBOTICS_LIBRARY}
+)
+
+ament_target_dependencies(client_printer_example
+  rclcpp
+  geometry_msgs
+  sensor_msgs
+  std_msgs
+  sas_core
+  sas_common
+  sas_robot_driver
+  sas_legged_msgs
 )
 
 ####################################

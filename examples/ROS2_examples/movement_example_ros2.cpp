@@ -45,6 +45,10 @@
 #include <std_msgs/msg/float64.hpp>
 #include <std_msgs/msg/float64_multi_array.hpp>
 
+// This script establishes a basic connection to the H1 driver and performs a several
+// movements of the base and arms. Used as an example of how to use the ROS2 interface, 
+// and as a basic test to verify that the driver works as expected after changes.
+
 namespace
 {
 
@@ -258,7 +262,7 @@ int main(int argc, char* argv[])
 
     // Create the ROS2 node
     rclcpp::init(argc, argv);
-    auto node = std::make_shared<rclcpp::Node>("h1_movement_example");
+    auto node = std::make_shared<rclcpp::Node>("h1_ros2_movement_example");
     const std::string robot_prefix = node->declare_parameter<std::string>("robot_prefix", "/sas_h1/example");
 
     // Setup body publishers
@@ -526,7 +530,7 @@ int main(int argc, char* argv[])
         publish_forward_twist(twist_publisher, node, -0.2);
         rclcpp::spin_some(node);
         if (i % 10 == 0) {
-             std::cout << "\n    Joint angles (rad): [";
+            std::cout << "\n    Joint angles (rad): [";
             for (const double position : positions) {
                 std::cout << ' ' << position;
             }

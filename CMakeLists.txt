@@ -42,7 +42,7 @@ find_library(DQROBOTICS_LIBRARY
 
 # Collect all sas_tools implementation files, including subdirectories.
 file(GLOB_RECURSE SAS_TOOLS_SOURCES CONFIGURE_DEPENDS
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/sas_tools/sas_tools/src/*.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/submodules/sas_tools/sas_tools/src/*.cpp"
 )
 
 add_library(${PROJECT_NAME} SHARED
@@ -68,7 +68,7 @@ target_include_directories(${PROJECT_NAME}
     $<INSTALL_INTERFACE:include>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
     $<INSTALL_INTERFACE:src>
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/sas_tools/sas_tools/include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/submodules/sas_tools/sas_tools/include>
     $<INSTALL_INTERFACE:include>
 )
 

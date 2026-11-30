@@ -14,7 +14,7 @@ This repository contains a Smart Arm Stack (SAS) driver for the Unitree H1. It b
 The driver is organized in layers:
 
 1. **Hardware interface — `DriverUnitreeH1`:** Wraps the Unitree SDK 2 components provided by the [unitree_drivers package](https://github.com/Adorno-Lab/unitree_drivers/tree/main). It handles the hardware-facing operations and exposes the H1's state and commands through a C++ API. The standalone examples use this layer directly.
-2. **SAS layer — `sas::RobotDriverUnitreeH1`:** Provides a robot-agnostic `sas::LeggedRobotDriver` interface that sits above the raw hardware interface. It describes the H1 as a floating base with five limbs: `left_leg`, `right_leg`, `waist`, `left_arm`, and `right_arm`.
+2. **SAS layer — `sas::RobotDriverUnitreeH1`:** Provides a robot-agnostic `sas::LeggedRobotDriver` interface that sits above the raw hardware interface. It describes the H1 as a floating base with five limbs: `waist`, `left_arm`, `right_arm`, `left_leg`, and `right_leg`.
 3. **ROS 2 driver — `sas::LeggedRobotDriverROS`:** Runs the `RobotDriverUnitreeH1` control loop, manages the driver lifecycle, applies mode-dependent command handling, and exposes the base and limbs through the standard SAS ROS 2 topics. The driver node uses the Unitree-facing layer for hardware communication; applications communicate with the driver through ROS 2 or the SAS Legged Robot Driver Client.
 
 For ROS 2 and SAS-client applications, commands pass from the application through the interface to the control loop and then to the H1 hardware layer. Sensor and status data travel back through the same layers to the application. Standalone applications call the hardware-facing C++ API directly.

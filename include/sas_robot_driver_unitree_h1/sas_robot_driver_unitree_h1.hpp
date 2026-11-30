@@ -92,7 +92,7 @@ struct RobotDriverUnitreeH1Configuration
  * measured base twist, or battery telemetry. Upper-body position targets are available for the
  * waist and arms; leg joints are monitored but are not directly commandable.
  *
- * Limbs are returned in this order: `left_arm`, `right_arm`, `waist`, `left_leg`, `right_leg`.
+ * Limbs are returned in this order: `waist`, `left_arm`, `right_arm`, `left_leg`, `right_leg`.
  * Only the arms and waist accept direct position targets. 
  * 
  * Dummy mode is intended only for disconnected development environments and must not be treated 

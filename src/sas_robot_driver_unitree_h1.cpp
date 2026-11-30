@@ -64,6 +64,10 @@ struct H1Limb
 
 // Joint position limits taken from https://support.unitree.com/home/en/H1_developer/About_H1
 const std::vector<H1Limb> kH1Limbs = {
+   {"waist", LIMB::WAIST,
+      {"WaistYaw"},
+      {-2.35},
+      { 2.35}},
    {"left_arm", LIMB::LEFT_ARM,
       {"LeftShoulderPitch", "LeftShoulderRoll", "LeftShoulderYaw", "LeftElbow"},
       {-2.87, -0.34, -1.30, -1.25},
@@ -72,10 +76,6 @@ const std::vector<H1Limb> kH1Limbs = {
       {"RightShoulderPitch", "RightShoulderRoll", "RightShoulderYaw", "RightElbow"},
       {-2.87, -3.11, -4.45, -1.25},
       { 2.87,  0.34,  1.30,  2.61}},
-   {"waist", LIMB::WAIST,
-      {"WaistYaw"},
-      {-2.35},
-      { 2.35}},
    {"left_leg", LIMB::LEFT_LEG,
       {"LeftHipPitch", "LeftHipRoll", "LeftHipYaw", "LeftKnee", "LeftAnkle"},
       {-3.14, -0.43, -0.43, -0.26, -0.87},
@@ -312,7 +312,7 @@ bool RobotDriverUnitreeH1::is_supported(const LEGGED_FUNCTIONALITY &functionalit
 
 /**
  * @brief Return the H1 limb descriptions used by the SAS interface.
- * @return Five limbs, in this order: `left_arm`, `right_arm`, `waist`, `left_leg`, `right_leg`.
+ * @return Five limbs, in this order: `waist`, `left_arm`, `right_arm`, `left_leg`, `right_leg`.
  *         Each entry includes its Unitree joint names and limb driver; the joint limits are set
  *         on that driver.
  */
@@ -323,9 +323,9 @@ std::vector<LeggedRobotDriver::LimbEntry> RobotDriverUnitreeH1::get_limbs() cons
 
 /**
  * @brief Return which H1 limbs support direct joint-position targets.
- * @return One flag per get_limbs() entry, in the same order. The arms and waist are true; both
- *         legs are false. Whether a target is active in the current mode is determined by
- *         LeggedRobotDriverROS.
+ * @return One flag per get_limbs() entry, in the same order: `{true, true, true, false, false}`.
+ *         The waist and arms support direct targets; the legs do not. Whether a target is active
+ *         in the current mode is determined by LeggedRobotDriverROS.
  */
 std::vector<bool> RobotDriverUnitreeH1::get_commandable_limbs() const
 {

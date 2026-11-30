@@ -23,7 +23,7 @@ COPY . /sas_robot_driver_unitree_h1
 #                 Install UnitreeSDK                 #
 # ####################################################
 
-RUN cmake -S src/unitree_sdk2 \
+RUN cmake -S submodules/unitree_sdk2 \
           -B /tmp/unitree_sdk2_build \
           -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_INSTALL_PREFIX=/usr/local && \
@@ -34,7 +34,7 @@ RUN cmake -S src/unitree_sdk2 \
 #        Install the "lego driver" components        #
 # ####################################################
 
-RUN cmake -S src/unitree_drivers \
+RUN cmake -S submodules/unitree_drivers \
           -B /tmp/unitree_build \
           -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_INSTALL_PREFIX=/usr/local && \
@@ -49,7 +49,7 @@ RUN cmake -S src/unitree_drivers \
 # driver's build/install directories does not delete it.
 RUN source /opt/ros/jazzy/setup.bash && \
     colcon --log-base /tmp/sas_legged_msgs_log build \
-      --base-paths /sas_robot_driver_unitree_h1/src/sas_tools/sas_legged_msgs \
+      --base-paths /sas_robot_driver_unitree_h1/submodules/sas_tools/sas_legged_msgs \
       --packages-select sas_legged_msgs \
       --build-base /tmp/sas_legged_msgs_build \
       --install-base /opt/sas_legged_msgs

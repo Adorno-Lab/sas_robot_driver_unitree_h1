@@ -37,7 +37,7 @@ Launch files are provided for real hardware (`launch/real_H1_launch.py`) and for
 
 ## Documentation
 
-To build the API documentation locally with Doxygen, clone the repository and its submodules:
+[Click here](https://adorno-lab.github.io/sas_robot_driver_unitree_h1/) to access the online documentation. To build the API documentation locally with Doxygen, clone the repository and its submodules:
 
 ```shell
 git clone https://github.com/Adorno-Lab/sas_robot_driver_unitree_h1.git --recursive
@@ -49,7 +49,7 @@ Install Doxygen and Graphviz:
 sudo apt install doxygen graphviz
 ```
 
-Doxygen versions older than 1.11.0 will render the `> [!NOTE]` and `> [!WARNING]` alert syntax used in this README incorrectly. To enjoy them in their full glory, 1.11.0 or newer will be required.
+Doxygen versions older than 1.11.0 will render the `> [!NOTE]` and `> [!WARNING]` alert syntax used in this README incorrectly. To enjoy them in their full glory, 1.11.0 or newer will be required (or view them online).
 
 From the repository root, build the documentation:
 

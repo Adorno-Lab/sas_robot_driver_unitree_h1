@@ -79,7 +79,7 @@ int main(int argc, char * argv[]){
     VectorXd desired_torso_velocity(3);
 
     // Raise the standing height
-    std::cout << "Press ENTER to go to up...";
+    std::cout << "Press ENTER to raise the base ...";
     std::cin.get();
     target_height = 0.8;
     starting_height = driver.get_stand_height();
@@ -92,7 +92,7 @@ int main(int argc, char * argv[]){
     std::cout << "    Done." << std::endl;
 
     // Lower the standing height
-    std::cout << "Press ENTER to go to down...";
+    std::cout << "Press ENTER to lower the base ...";
     std::cin.get();
     target_height = 0.6;
     starting_height = driver.get_stand_height();
@@ -104,8 +104,8 @@ int main(int argc, char * argv[]){
     }
     std::cout << "    Done." << std::endl;
 
-    // Return to a normal height
-    std::cout << "Press ENTER to go return to normal...";
+    // Return to the nominal height
+    std::cout << "Press ENTER to return to nominal height ...";
     std::cin.get();
     target_height = 0.7;
     starting_height = driver.get_stand_height();

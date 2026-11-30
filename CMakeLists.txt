@@ -174,7 +174,7 @@ add_h1_example(printer_example
 )
 
 add_h1_example(ROS2_movement_example
-  examples/ROS2_examples/movement_example.cpp
+  examples/ROS2_examples/movement_example_ros2.cpp
 )
 
 ament_target_dependencies(ROS2_movement_example
@@ -182,6 +182,17 @@ ament_target_dependencies(ROS2_movement_example
   geometry_msgs
   sensor_msgs
   std_msgs
+  sas_legged_msgs
+)
+
+add_h1_example(ROS2_printer_example
+  examples/ROS2_examples/printer_example_ros2.cpp
+)
+
+ament_target_dependencies(ROS2_printer_example
+  rclcpp
+  geometry_msgs
+  sensor_msgs
 )
 
 ####################################

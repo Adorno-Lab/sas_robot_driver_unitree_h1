@@ -197,7 +197,7 @@ DQ RobotDriverUnitreeH1::get_orientation()
    // If the data is invalid (i.e., it did not come from a real measurement) then stop the process
    // right here, return zero.
    if (!imu_data.valid){
-        return DQ(0);
+      return DQ(0);
    }
 
    DQ orientation = DQ(
@@ -252,7 +252,7 @@ DQ RobotDriverUnitreeH1::get_linear_acceleration()
    // If the data is invalid (i.e., it did not come from a real measurement) then stop the process
    // right here, return zero.
    if (!imu_data.valid){
-        return DQ(0);
+      return DQ(0);
    }
 
    DQ linear_acceleration = DQ(

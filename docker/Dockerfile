@@ -16,6 +16,16 @@ ENV ROS_DOMAIN_ID=42
 # Set the workspace as the working directory.
 WORKDIR /sas_robot_driver_unitree_h1
 
+# Install the camera image transports used by the integrated H1 videohub feed.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      libopencv-dev \
+      ros-jazzy-image-transport \
+      ros-jazzy-compressed-image-transport \
+      ros-jazzy-ffmpeg-image-transport && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
 # Copy the repository contents into the container.
 COPY . /sas_robot_driver_unitree_h1
 

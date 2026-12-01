@@ -71,6 +71,20 @@ struct RobotDriverUnitreeH1Configuration
     bool DUMMY_MODE;
     /// Robot identity supplied by the ROS node configuration; the ROS namespace and node name set the topic prefix.
     std::string robot_name;
+    /// Publish the onboard camera through image_transport (disabled for non-ROS API users by default).
+    bool enable_camera{false};
+    /// Relative base topic for the camera feed.
+    std::string camera_topic{"get/camera/image_raw"};
+    /// Optical frame assigned to the published image.
+    std::string camera_frame_id{"head_camera_color_optical_frame"};
+    /// Maximum rate of requests to the videohub service.
+    double camera_rate_hz{30.0};
+    /// Timeout for each videohub RPC request.
+    double camera_rpc_timeout_sec{1.0};
+    /// Decode at 1 / this value; supported values are 1, 2, 4, and 8.
+    int camera_downscale{2};
+    /// Clockwise image rotation in degrees; supported values are 0, 90, 180, and 270.
+    int camera_rotation{180};
 };
 
 /**
@@ -95,6 +109,9 @@ struct RobotDriverUnitreeH1Configuration
  * Limbs are returned in this order: `waist`, `left_arm`, `right_arm`, `left_leg`, `right_leg`.
  * Only the arms and waist accept direct position targets. 
  * 
+ * When enabled, the H1 camera is published using image_transport under the node's topic prefix.
+ * The default base topic is `get/camera/image_raw`; the H1 image is downscaled and rotated upright.
+ *
  * Dummy mode is intended only for disconnected development environments and must not be treated 
  * as a hardware isolation or safety mechanism.
  */
@@ -120,7 +137,8 @@ public:
 
     /// Construct the H1 SAS adapter with its hardware and ROS-facing configuration.
     RobotDriverUnitreeH1(const RobotDriverUnitreeH1Configuration &configuration,
-                         const std::shared_ptr<ShutdownSignaler>& shutdown_signaler);
+                         const std::shared_ptr<ShutdownSignaler>& shutdown_signaler,
+                         const std::shared_ptr<rclcpp::Node>& node = nullptr);
 
     /// Connect the underlying Unitree hardware components.
     void connect() override;

@@ -23,6 +23,8 @@ HTML_OUTPUT            = docs
 #---------------------------------------------------------------------------
 # List package-owned files explicitly so Doxygen does not scan Git submodules.
 INPUT                  = README.md \
+                         src/H1CameraPublisher.cpp \
+                         src/H1CameraPublisher.hpp \
                          src/DriverUnitreeH1.cpp \
                          src/DriverUnitreeH1.hpp \
                          src/RobotDriverUnitreeH1Limb.cpp \

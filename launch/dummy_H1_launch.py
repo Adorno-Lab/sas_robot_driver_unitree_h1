@@ -55,6 +55,7 @@ def generate_launch_description():
                         "ENTER_DAMPING_MODE_ON_DEINIT": False,
                         "network_interface": "lo",  # this interface chosen because it exists for most linux systems/containers, and is unlikely to have a real robot connected to it.
                         "DUMMY_MODE": True,
+                        "enable_camera": False,
                         # "ROBOT_IP": "192.168.8.226", #192.168.123.220
                         # "ROBOT_PORT": 8082,
                     }

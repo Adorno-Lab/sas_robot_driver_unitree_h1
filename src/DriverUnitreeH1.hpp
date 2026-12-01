@@ -34,6 +34,7 @@
 #include <unitree_drivers/DriverUnitreeLocoClient.h>
 #include <unitree_drivers/DriverUnitreeArmSDK.h>
 #include <unitree_drivers/DriverUnitreeLowState.h>
+#include <unitree_drivers/DriverUnitreeVideohub.h>
 
 #include <marinholab/sas/core/sas_shutdown_signaler.hpp>
 
@@ -49,9 +50,9 @@ using namespace Eigen;
  * @class DriverUnitreeH1
  * @brief Manages the Unitree H1 hardware interface used by the standalone and SAS drivers.
  *
- * This class coordinates the H1 locomotion client, arm SDK, and low-state observer provided by
- * `unitree_drivers`. Call connect(), initialize(), and then use the state and command methods.
- * During orderly shutdown, call deinitialize() before disconnect().
+ * This class coordinates the H1 locomotion client, arm SDK, low-state observer, and optional
+ * videohub camera capture provided by `unitree_drivers`. Call connect(), initialize(), and then use
+ * the state and command methods. During orderly shutdown, call deinitialize() before disconnect().
  *
  * The class exposes state for the waist, arms, and legs. Direct joint-position commands are
  * supported only for the waist and arms; leg motion is controlled by the robot's locomotion
@@ -73,6 +74,8 @@ private:
     DriverUnitreeArmSDK arm_sdk_; 
     DriverUnitreeLocoClient loco_client_;
     DriverUnitreeLowState low_state_;
+    DriverUnitreeVideohub videohub_;
+    bool video_capture_enabled_{false};
 
     std::string network_interface_ = "Not Initialized";
     bool enter_damping_mode_on_deinit_ = false;
@@ -170,11 +173,11 @@ public:
     DriverUnitreeH1(const DriverUnitreeH1&) = delete;
     DriverUnitreeH1& operator=(const DriverUnitreeH1&) = delete;
 
-    DriverUnitreeH1(std::string network_interface, std::string control_mode, bool ENTER_DAMPING_MODE_ON_DEINIT, bool DUMMY_MODE, const std::shared_ptr<marinholab::sas::core::ShutdownSignaler> &shutdown_signaler);
-    DriverUnitreeH1(std::string network_interface, std::string control_mode, const std::shared_ptr<marinholab::sas::core::ShutdownSignaler> &shutdown_signaler);
-    DriverUnitreeH1(std::string network_interface, const std::shared_ptr<marinholab::sas::core::ShutdownSignaler> &shutdown_signaler);
+    DriverUnitreeH1(std::string network_interface, std::string control_mode, bool ENTER_DAMPING_MODE_ON_DEINIT, bool DUMMY_MODE, const std::shared_ptr<marinholab::sas::core::ShutdownSignaler> &shutdown_signaler, double video_request_period_sec = 1.0 / 30.0, double video_rpc_timeout_sec = 1.0);
+    DriverUnitreeH1(std::string network_interface, std::string control_mode, const std::shared_ptr<marinholab::sas::core::ShutdownSignaler> &shutdown_signaler, double video_request_period_sec = 1.0 / 30.0, double video_rpc_timeout_sec = 1.0);
+    DriverUnitreeH1(std::string network_interface, const std::shared_ptr<marinholab::sas::core::ShutdownSignaler> &shutdown_signaler, double video_request_period_sec = 1.0 / 30.0, double video_rpc_timeout_sec = 1.0);
 
-    /// Establish the Unitree DDS channel and connect the low-state, arm, and locomotion components.
+    /// Establish the Unitree DDS channel and connect the hardware components in use.
     void connect();
     /// Initialize connected components and enable locomotion and arm control.
     void initialize();
@@ -182,6 +185,14 @@ public:
     void deinitialize();
     /// Release communication resources after deinitialize().
     void disconnect();
+
+    /**
+     * @brief Register the callback for newly received camera frames.
+     * @details Register before connect(). An empty callback disables the videohub client and capture.
+     */
+    void set_video_frame_callback(const DriverUnitreeVideohub::FrameCallback& callback);
+    /// Return cumulative camera capture statistics.
+    DriverUnitreeVideohub::Statistics get_video_statistics() const;
 
     void change_control_mode(const std::string& new_mode);
 

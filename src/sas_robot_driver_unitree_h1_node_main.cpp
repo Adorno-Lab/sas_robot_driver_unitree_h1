@@ -66,6 +66,13 @@ void sig_int_handler(int)
  * Optional parameters:
  * - `twist_timeout_sec`: timeout for base-twist commands, in seconds (default: 0.2). When no
  *   command arrives before the timeout, the driver sends a zero twist.
+ * - `enable_camera`: publish the H1 camera through image_transport (default: true).
+ * - `camera_topic`: relative image_transport base topic (default: `get/camera/image_raw`).
+ * - `camera_frame_id`: image frame ID (default: `head_camera_color_optical_frame`).
+ * - `camera_rate_hz`: maximum videohub request rate (default: 30).
+ * - `camera_rpc_timeout_sec`: timeout per videohub request (default: 1).
+ * - `camera_downscale`: JPEG decode scale, one of 1, 2, 4, or 8 (default: 2).
+ * - `camera_rotation`: clockwise image rotation, one of 0, 90, 180, or 270 (default: 180).
  */
 
 /**
@@ -94,6 +101,14 @@ int main(int argc, char** argv)
         sas::get_ros_parameter(node,"DUMMY_MODE", robot_configuration.DUMMY_MODE);
         sas::get_ros_parameter(node,"robot_name", robot_configuration.robot_name);
 
+        sas::get_ros_optional_parameter(node, "enable_camera", robot_configuration.enable_camera, true);
+        sas::get_ros_optional_parameter(node, "camera_topic", robot_configuration.camera_topic, robot_configuration.camera_topic);
+        sas::get_ros_optional_parameter(node, "camera_frame_id", robot_configuration.camera_frame_id, robot_configuration.camera_frame_id);
+        sas::get_ros_optional_parameter(node, "camera_rate_hz", robot_configuration.camera_rate_hz, robot_configuration.camera_rate_hz);
+        sas::get_ros_optional_parameter(node, "camera_rpc_timeout_sec", robot_configuration.camera_rpc_timeout_sec, robot_configuration.camera_rpc_timeout_sec);
+        sas::get_ros_optional_parameter(node, "camera_downscale", robot_configuration.camera_downscale, robot_configuration.camera_downscale);
+        sas::get_ros_optional_parameter(node, "camera_rotation", robot_configuration.camera_rotation, robot_configuration.camera_rotation);
+
         sas::LeggedRobotDriverROSConfiguration ROS_class_configuration{};
         ROS_class_configuration.robot_driver_ros.robot_driver_provider_prefix = node->get_name();
         sas::get_ros_parameter(node, "thread_sampling_time_sec", ROS_class_configuration.robot_driver_ros.thread_sampling_time_sec);
@@ -103,9 +118,11 @@ int main(int argc, char** argv)
                                                     << ", network_interface " << robot_configuration.network_interface
                                                     << ", prefix " << node->get_fully_qualified_name()
                                                     << ", thread_sampling_time_sec " << ROS_class_configuration.robot_driver_ros.thread_sampling_time_sec
-                                                    << ", twist_timeout_sec " << ROS_class_configuration.twist_timeout_sec);
+                                                    << ", twist_timeout_sec " << ROS_class_configuration.twist_timeout_sec
+                                                    << ", enable_camera " << (robot_configuration.enable_camera ? "true" : "false")
+                                                    << ", camera_topic " << robot_configuration.camera_topic);
 
-        auto robot_driver = std::make_shared<sas::RobotDriverUnitreeH1>(robot_configuration, shutdown_signaler);
+        auto robot_driver = std::make_shared<sas::RobotDriverUnitreeH1>(robot_configuration, shutdown_signaler, node);
 
         sas::LeggedRobotDriverROS legged_robot_driver_ros(node, robot_driver, ROS_class_configuration, shutdown_signaler);
         legged_robot_driver_ros.control_loop();

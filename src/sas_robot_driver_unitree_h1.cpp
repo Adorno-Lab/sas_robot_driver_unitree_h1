@@ -30,6 +30,7 @@
 */
 
 #include <sas_robot_driver_unitree_h1/sas_robot_driver_unitree_h1.hpp>
+#include "H1CameraPublisher.hpp"
 #include "DriverUnitreeH1.hpp"
 #include "RobotDriverUnitreeH1Limb.hpp"
 
@@ -41,6 +42,9 @@
 #include <sas_conversions/DQ_geometry_msgs_conversions.hpp>
 
 #include <unitree_drivers/DriverUnitreeLowState.h>
+
+#include <chrono>
+#include <stdexcept>
 
 namespace sas
 {
@@ -104,6 +108,8 @@ class RobotDriverUnitreeH1::Impl
 public:
    std::shared_ptr<DriverUnitreeH1> hardware_;
    std::vector<LimbEntry> limbs_;
+   std::shared_ptr<H1CameraPublisher> camera_publisher_;
+   rclcpp::TimerBase::SharedPtr camera_statistics_timer_;
 
    Impl() = default;
 };
@@ -115,22 +121,70 @@ public:
 /**
  * @brief Construct the H1 adapter and its per-limb SAS drivers.
  * @param configuration Hardware configuration, including DDS interface, initial control mode,
- *        damping-on-deinit setting, and dummy-mode flag.
+ *        damping-on-deinit setting, dummy-mode flag, and camera settings.
  * @param shutdown_signaler Shared signal used to coordinate shutdown with the ROS control loop
  *        and the underlying Unitree components.
+ * @param node ROS node used to publish the optional image_transport camera feed.
  */
 RobotDriverUnitreeH1::RobotDriverUnitreeH1(const RobotDriverUnitreeH1Configuration &configuration,
-                                           const std::shared_ptr<ShutdownSignaler> &shutdown_signaler)
+                                           const std::shared_ptr<ShutdownSignaler> &shutdown_signaler,
+                                           const std::shared_ptr<rclcpp::Node> &node)
     :LeggedRobotDriver{shutdown_signaler},
-    configuration_{configuration}
+    configuration_{configuration},
+    node_{node}
 {
    impl_ = std::make_unique<RobotDriverUnitreeH1::Impl>();
 
+   if(configuration_.enable_camera && !configuration_.DUMMY_MODE)
+   {
+      if(!node_)
+      {
+         throw std::invalid_argument("enable_camera requires an rclcpp node.");
+      }
+      if(!(configuration_.camera_rate_hz > 0.0))
+      {
+         throw std::invalid_argument("camera_rate_hz must be positive.");
+      }
+      if(!(configuration_.camera_rpc_timeout_sec > 0.0))
+      {
+         throw std::invalid_argument("camera_rpc_timeout_sec must be positive.");
+      }
+      impl_->camera_publisher_ = std::make_shared<H1CameraPublisher>(node_, configuration_);
+   }
+
+   const double video_request_period_sec = impl_->camera_publisher_ ? 1.0 / configuration_.camera_rate_hz : 1.0 / 30.0;
+   const double video_rpc_timeout_sec = impl_->camera_publisher_ ? configuration_.camera_rpc_timeout_sec : 1.0;
    impl_->hardware_ = std::make_shared<DriverUnitreeH1>(configuration_.network_interface, 
                                                         configuration_.mode, 
                                                         configuration_.ENTER_DAMPING_MODE_ON_DEINIT,
                                                         configuration_.DUMMY_MODE,
-                                                        shutdown_signaler);
+                                                        shutdown_signaler,
+                                                        video_request_period_sec,
+                                                        video_rpc_timeout_sec);
+
+   if(impl_->camera_publisher_)
+   {
+      const auto camera_publisher = impl_->camera_publisher_;
+      impl_->hardware_->set_video_frame_callback(
+         [camera_publisher](const std::shared_ptr<const DriverUnitreeVideohub::Frame>& frame)
+         {
+            camera_publisher->publish(frame);
+         });
+
+      const std::weak_ptr<DriverUnitreeH1> hardware = impl_->hardware_;
+      const std::weak_ptr<H1CameraPublisher> publisher = impl_->camera_publisher_;
+      impl_->camera_statistics_timer_ = node_->create_wall_timer(
+         std::chrono::seconds(5),
+         [hardware, publisher]()
+         {
+            const auto hardware_driver = hardware.lock();
+            const auto camera_publisher = publisher.lock();
+            if(hardware_driver && camera_publisher)
+            {
+               camera_publisher->report_capture_failures(hardware_driver->get_video_statistics());
+            }
+         });
+   }
 
    // Set up the limbs vector
    for (const auto& h1_limb : kH1Limbs)

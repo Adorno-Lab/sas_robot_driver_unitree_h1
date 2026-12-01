@@ -310,14 +310,6 @@ Both examples use `/sas_h1/example` as the default topic prefix. Override it whe
 build/sas_robot_driver_unitree_h1/ROS2_movement_example --ros-args -p robot_prefix:=/sas_h1/my_robot
 ```
 
-When either of the ROS2 examples are running, the robot's onboard camera feed will also be available (unless running on the dummy driver). The camera feed can be accessed by opening another terminal using the same ROS domain ID as the driver and control terminals, entering
-
-```shell
-ros2 run rqt_image_view rqt_image_view
-```
-
-and selecting the camera topic.
-
 The source files are `examples/ROS2_examples/movement_example_ros2.cpp` and `examples/ROS2_examples/printer_example_ros2.cpp`.
 
 ### SAS Client Examples
@@ -377,12 +369,14 @@ These examples also use `/sas_h1/example` as the default topic prefix. Override 
 build/sas_robot_driver_unitree_h1/client_movement_example --ros-args -p robot_prefix:=/sas_h1/my_robot
 ```
 
-As above, when either of the SAS client examples are running the robot's onboard camera feed will also be available (unless running on the dummy driver). The camera feed can be accessed by opening another terminal using the same ROS domain ID as the driver and control terminals, entering
+The source files are `examples/client_examples/movement_example_client.cpp` and `examples/client_examples/printer_example_client.cpp`.
+
+### Accessing the camera feed
+
+The robot's onboard camera feed is available whenever the robot driver is running, as long as it isn't in dummy mode. The camera feed can be accessed by opening another terminal using the same ROS domain ID as the driver, entering
 
 ```shell
 ros2 run rqt_image_view rqt_image_view
 ```
 
 and selecting the camera topic.
-
-The source files are `examples/client_examples/movement_example_client.cpp` and `examples/client_examples/printer_example_client.cpp`.

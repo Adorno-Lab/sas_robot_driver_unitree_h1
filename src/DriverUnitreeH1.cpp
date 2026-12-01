@@ -61,16 +61,22 @@ using namespace Eigen;
  * @param DUMMY_MODE Whether selected state getters return simulated values and selected aggregate
  *        commands become no-ops. This does not suppress per-limb position commands.
  * @param shutdown_signaler Shared shutdown signaler passed to each Unitree driver component.
+ * @param video_request_period_sec Period between videohub frame requests, in seconds.
+ * @param video_rpc_timeout_sec Timeout for each videohub RPC request, in seconds.
  * @throws std::runtime_error if @p control_mode is not one of the supported strings.
  */
 DriverUnitreeH1::DriverUnitreeH1(std::string network_interface, 
                                  std::string control_mode, 
                                  bool ENTER_DAMPING_MODE_ON_DEINIT, 
                                  bool DUMMY_MODE, 
-                                 const std::shared_ptr<marinholab::sas::core::ShutdownSignaler> &shutdown_signaler)
+                                 const std::shared_ptr<marinholab::sas::core::ShutdownSignaler> &shutdown_signaler,
+                                 double video_request_period_sec,
+                                 double video_rpc_timeout_sec)
                                  : arm_sdk_(shutdown_signaler, DriverUnitreeArmSDK::ROBOT::H1, 0.02),
                                    loco_client_(shutdown_signaler, DriverUnitreeLocoClient::ROBOT::H1, 0.01),
-                                   low_state_(shutdown_signaler, DriverUnitreeLowState::ROBOT::H1){
+                                   low_state_(shutdown_signaler, DriverUnitreeLowState::ROBOT::H1),
+                                   videohub_(shutdown_signaler, "videohub", video_request_period_sec,
+                                             video_rpc_timeout_sec, true){
 
     common_construction_tasks_(network_interface, control_mode, ENTER_DAMPING_MODE_ON_DEINIT, DUMMY_MODE);
     
@@ -82,14 +88,20 @@ DriverUnitreeH1::DriverUnitreeH1(std::string network_interface,
  * @param control_mode Initial mode: "position_controlled", "velocity_controlled", or
  *        "torque_controlled". The latter two modes are not currently implemented for joint commands.
  * @param shutdown_signaler Shared shutdown signaler passed to each Unitree driver component.
+ * @param video_request_period_sec Period between videohub frame requests, in seconds.
+ * @param video_rpc_timeout_sec Timeout for each videohub RPC request, in seconds.
  * @throws std::runtime_error if @p control_mode is not one of the supported strings.
  */
 DriverUnitreeH1::DriverUnitreeH1(std::string network_interface, 
                                  std::string control_mode, 
-                                 const std::shared_ptr<marinholab::sas::core::ShutdownSignaler> &shutdown_signaler)
+                                 const std::shared_ptr<marinholab::sas::core::ShutdownSignaler> &shutdown_signaler,
+                                 double video_request_period_sec,
+                                 double video_rpc_timeout_sec)
                                  : arm_sdk_(shutdown_signaler, DriverUnitreeArmSDK::ROBOT::H1, 0.02),
                                    loco_client_(shutdown_signaler, DriverUnitreeLocoClient::ROBOT::H1, 0.01),
-                                   low_state_(shutdown_signaler, DriverUnitreeLowState::ROBOT::H1){
+                                   low_state_(shutdown_signaler, DriverUnitreeLowState::ROBOT::H1),
+                                   videohub_(shutdown_signaler, "videohub", video_request_period_sec,
+                                             video_rpc_timeout_sec, true){
 
     common_construction_tasks_(network_interface, control_mode, false, false);
 }
@@ -98,12 +110,18 @@ DriverUnitreeH1::DriverUnitreeH1(std::string network_interface,
  * @brief Construct the hardware interface in position-control mode.
  * @param network_interface Network interface used by the Unitree DDS channel.
  * @param shutdown_signaler Shared shutdown signaler passed to each Unitree driver component.
+ * @param video_request_period_sec Period between videohub frame requests, in seconds.
+ * @param video_rpc_timeout_sec Timeout for each videohub RPC request, in seconds.
  */
 DriverUnitreeH1::DriverUnitreeH1(std::string network_interface, 
-                                 const std::shared_ptr<marinholab::sas::core::ShutdownSignaler> &shutdown_signaler)
+                                 const std::shared_ptr<marinholab::sas::core::ShutdownSignaler> &shutdown_signaler,
+                                 double video_request_period_sec,
+                                 double video_rpc_timeout_sec)
                                  : arm_sdk_(shutdown_signaler, DriverUnitreeArmSDK::ROBOT::H1, 0.02),
                                    loco_client_(shutdown_signaler, DriverUnitreeLocoClient::ROBOT::H1, 0.01),
-                                   low_state_(shutdown_signaler, DriverUnitreeLowState::ROBOT::H1){
+                                   low_state_(shutdown_signaler, DriverUnitreeLowState::ROBOT::H1),
+                                   videohub_(shutdown_signaler, "videohub", video_request_period_sec,
+                                             video_rpc_timeout_sec, true){
 
     common_construction_tasks_(network_interface, "position_controlled", false, false);
     
@@ -146,10 +164,28 @@ void DriverUnitreeH1::common_construction_tasks_(std::string network_interface,
 }
 
 /**
+ * @brief Register the camera frame callback before hardware initialization.
+ */
+void DriverUnitreeH1::set_video_frame_callback(const DriverUnitreeVideohub::FrameCallback& callback)
+{
+    videohub_.set_frame_callback(callback);
+    video_capture_enabled_ = static_cast<bool>(callback);
+}
+
+/**
+ * @brief Return cumulative statistics from the videohub capture component.
+ */
+DriverUnitreeVideohub::Statistics DriverUnitreeH1::get_video_statistics() const
+{
+    return videohub_.get_statistics();
+}
+
+/**
  * @brief Connect the hardware-facing Unitree driver components.
  *
  * This initializes the Unitree DDS channel factory and connects the low-state observer,
- * arm SDK, and locomotion client. Call initialize() after this method succeeds.
+ * arm SDK, and locomotion client. The videohub client is connected only when a frame callback
+ * has been registered. Call initialize() after this method succeeds.
  */
 void DriverUnitreeH1::connect(){
 
@@ -160,6 +196,12 @@ void DriverUnitreeH1::connect(){
     // Initialize the robot communication system with the given network interface.
     unitree::robot::ChannelFactory::Instance()->Init(0, network_interface_);
     std::cout << "        Done." << std::endl;
+
+    if(!is_dummy_ && video_capture_enabled_){
+        std::cout << "    Connecting to Videohub..." << std::endl;
+        videohub_.connect();
+        std::cout << "        Done." << std::endl;
+    }
 
     // Start high level locomotion client.
     std::cout << "    Connecting to Low State Observer..." << std::endl;
@@ -185,7 +227,8 @@ void DriverUnitreeH1::connect(){
  * @brief Initialize the hardware after connect() has succeeded.
  *
  * This initializes the low-state observer and locomotion client, moves the FSM to the state "START",
- * and enables arm control. It blocks until the arm SDK reports that control is enabled.
+ * and enables arm control. If a video callback is registered, it also starts camera capture. It
+ * blocks until the arm SDK reports that control is enabled.
  *
  * @throws std::runtime_error if the driver is not in the connected state or a component fails.
  */
@@ -216,6 +259,12 @@ void DriverUnitreeH1::initialize(){
     }
     std::cout << "        Done." << std::endl;
 
+    if(video_capture_enabled_ && !is_dummy_){
+        std::cout << "    Initializing Videohub capture..." << std::endl;
+        videohub_.initialize();
+        std::cout << "        Done." << std::endl;
+    }
+
     std::cout << "Initialization complete." << std::endl;
     current_status_ = STATUS::INITIALIZED;
 }
@@ -223,9 +272,9 @@ void DriverUnitreeH1::initialize(){
 /**
  * @brief Stop locomotion and deinitialize the connected components.
  *
- * A zero locomotion command is sent first. If configured at construction, the method then requests
- * the damping state before deinitializing the arm SDK, locomotion client, and low-state observer.
- * Component exceptions are caught and reported rather than propagated.
+ * The camera capture thread is stopped before deinitializing the arm SDK, locomotion client, and
+ * low-state observer. A zero locomotion command is sent first; if configured, the method then
+ * requests the damping state. Component exceptions are caught and reported rather than propagated.
  */
 void DriverUnitreeH1::deinitialize(){
     // This function may be called by the SAS destructor; therefore, it must remain exception-safe.
@@ -237,6 +286,18 @@ void DriverUnitreeH1::deinitialize(){
     }
 
     std::cout << "Deinitializing..." << std::endl;
+
+    if(video_capture_enabled_ && !is_dummy_){
+        try{
+            std::cout << "    Stopping Videohub capture..." << std::endl;
+            videohub_.deinitialize();
+            std::cout << "        Done." << std::endl;
+        }
+        catch (const std::exception& e){
+            std::cout << "[ERROR] [DriverUnitreeH1::deinitialize] Exception caught while stopping Videohub capture: "
+                      << e.what() << std::endl;
+        }
+    }
 
     try{
         // Stop any ongoing motion
@@ -302,6 +363,7 @@ void DriverUnitreeH1::disconnect(){
     try{
         std::cout << "    Closing all comms channels..." << std::endl;
 
+        videohub_.disconnect();
         arm_sdk_.disconnect();
         loco_client_.disconnect();
         low_state_.disconnect();

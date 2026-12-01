@@ -10,6 +10,7 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
 
   <depend>rclcpp</depend>
+  <depend>image_transport</depend>
   <depend>sas_core</depend>
   <depend>sas_common</depend>
   <depend>sas_robot_driver</depend>
@@ -18,6 +19,9 @@
   <depend>sensor_msgs</depend>
   <depend>sas_tools</depend>
   <depend>sas_legged_msgs</depend>
+  <depend>libopencv-dev</depend>
+  <exec_depend>compressed_image_transport</exec_depend>
+  <exec_depend>ffmpeg_image_transport</exec_depend>
 
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>

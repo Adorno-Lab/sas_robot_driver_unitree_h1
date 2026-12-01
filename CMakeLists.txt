@@ -15,9 +15,11 @@ find_package(ament_cmake REQUIRED)
 
 find_package(Eigen3 REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(image_transport REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(OpenCV REQUIRED COMPONENTS core imgcodecs)
 
 find_package(sas_core REQUIRED)
 find_package(sas_common REQUIRED)
@@ -46,6 +48,7 @@ file(GLOB_RECURSE SAS_TOOLS_SOURCES CONFIGURE_DEPENDS
 )
 
 add_library(${PROJECT_NAME} SHARED
+  src/H1CameraPublisher.cpp
   src/DriverUnitreeH1.cpp
   src/RobotDriverUnitreeH1Limb.cpp
   src/sas_robot_driver_unitree_h1.cpp
@@ -55,6 +58,8 @@ add_library(${PROJECT_NAME} SHARED
 
 ament_target_dependencies(${PROJECT_NAME}
   rclcpp
+  image_transport
+  sensor_msgs
   sas_core
   sas_common
   sas_robot_driver
@@ -75,7 +80,10 @@ target_include_directories(${PROJECT_NAME}
 
 target_link_libraries(${PROJECT_NAME}
   unitree_sdk2
+  unitree_drivers::videohub
   ${DQROBOTICS_LIBRARY}
+  opencv_core
+  opencv_imgcodecs
   unitree_drivers::loco_client
   unitree_drivers::arm_sdk
   unitree_drivers::low_state
@@ -95,10 +103,14 @@ ament_export_targets(
 ament_export_dependencies(
   Eigen3
   rclcpp
+  image_transport
+  sensor_msgs
+  OpenCV
   sas_core
   sas_common
   sas_robot_driver
   sas_legged_msgs
+  unitree_drivers
 )
 
 

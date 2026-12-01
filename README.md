@@ -31,7 +31,7 @@ The SAS driver framework also supports a configurable watchdog: a watchdog clien
 
 In the current H1 implementation, the ROS 2 and SAS interfaces support base velocity and height commands in `WALKING` mode, as well as upper-body joint-position targets (arms and waist). Individual leg joints cannot be commanded directly; the legs are controlled by the robot's locomotion system. Upper-body velocity and torque commands are not currently implemented. All interfaces expose joint positions, velocities, torques, and IMU readings.
 
-For access to the onboard camera feed, use the [Unitree Video Hub](https://github.com/Adorno-Lab/unitree_videohub_bridge) package by Juan José Quiroz Omaña.
+The driver can publish the onboard camera feed directly from Unitree's videohub service. With `enable_camera` set to `true` (the real-hardware default), the H1 camera is published through `image_transport` on `/sas_h1/<robot_name>/get/camera/image_raw`. The default output is downscaled to 960x540 and rotated upright; subscribers can select the raw, JPEG-compressed, or H.264 transport. For example, run `ros2 run rqt_image_view rqt_image_view` and select the camera topic and transport. Install `compressed_image_transport` and `ffmpeg_image_transport` to make the JPEG and H.264 transports available. Set `enable_camera:=false` to disable camera polling and publishing. Camera capture is disabled in dummy mode.
 
 Launch files are provided for real hardware (`launch/real_H1_launch.py`) and for development/testing in dummy mode (`launch/dummy_H1_launch.py`). Dummy mode simulates selected data and disables some hardware-connection checks. Do not use it on a real robot or in any setup where its commands could reach real hardware.
 
@@ -370,3 +370,13 @@ build/sas_robot_driver_unitree_h1/client_movement_example --ros-args -p robot_pr
 ```
 
 The source files are `examples/client_examples/movement_example_client.cpp` and `examples/client_examples/printer_example_client.cpp`.
+
+### Accessing the camera feed
+
+The robot's onboard camera feed is available whenever the robot driver is running, as long as it isn't in dummy mode. The camera feed can be accessed by opening another terminal using the same ROS domain ID as the driver, entering
+
+```shell
+ros2 run rqt_image_view rqt_image_view
+```
+
+and selecting the camera topic.

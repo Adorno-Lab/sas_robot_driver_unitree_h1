@@ -271,7 +271,7 @@ DQ RobotDriverUnitreeH1::get_orientation()
    }
    
    // Otherwise, normalise and return.
-   orientation.normalize();
+   orientation = orientation.normalize();
 
    return orientation;
 }

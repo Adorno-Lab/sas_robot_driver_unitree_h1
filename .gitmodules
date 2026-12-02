@@ -6,4 +6,4 @@
 	url = https://github.com/Adorno-Lab/sas_tools
 [submodule "submodules/unitree_drivers"]
 	path = submodules/unitree_drivers
-	url = git@github.com:DanSJohnson/unitree_drivers.git
+	url = https://github.com/DanSJohnson/unitree_drivers.git

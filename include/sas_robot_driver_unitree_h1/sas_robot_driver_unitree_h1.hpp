@@ -155,6 +155,7 @@ public:
     DQ get_angular_velocity() override;
     /// Return raw accelerometer data as a pure quaternion, or DQ(0) if the sample is invalid.
     DQ get_linear_acceleration() override;
+    DQ get_measured_twist() override;
     /// Return the supported high-level modes (`IDLE` and `WALKING`).
     std::vector<HIGH_LEVEL_MODE> get_supported_high_level_modes() const override;
     /// Report which optional legged-robot capabilities this H1 implementation supports.

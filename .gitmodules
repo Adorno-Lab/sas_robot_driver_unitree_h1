@@ -1,9 +1,9 @@
-[submodule "src/unitree_sdk2"]
+[submodule "submodules/unitree_sdk2"]
 	path = submodules/unitree_sdk2
 	url = https://github.com/unitreerobotics/unitree_sdk2.git
-[submodule "src/sas_tools"]
+[submodule "submodules/sas_tools"]
 	path = submodules/sas_tools
 	url = https://github.com/Adorno-Lab/sas_tools
-[submodule "src/unitree_drivers"]
-	path = src/unitree_drivers
+[submodule "submodules/unitree_drivers"]
+	path = submodules/unitree_drivers
 	url = git@github.com:DanSJohnson/unitree_drivers.git

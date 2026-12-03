@@ -81,13 +81,13 @@ const std::vector<H1Limb> kH1Limbs = {
       {-2.87, -3.11, -4.45, -1.25},
       { 2.87,  0.34,  1.30,  2.61}},
    {"left_leg", LIMB::LEFT_LEG,
-      {"LeftHipPitch", "LeftHipRoll", "LeftHipYaw", "LeftKnee", "LeftAnkle"},
-      {-3.14, -0.43, -0.43, -0.26, -0.87},
-      { 2.53,  0.43,  0.43,  2.05,  0.52}},
+      {"LeftHipYaw", "LeftHipRoll", "LeftHipPitch", "LeftKnee", "LeftAnkle"},
+      {-0.43, -0.43, -3.14, -0.26, -0.87},
+      { 0.43,  0.43,  2.53,  2.05,  0.52}},
    {"right_leg", LIMB::RIGHT_LEG,
-      {"RightHipPitch", "RightHipRoll", "RightHipYaw", "RightKnee", "RightAnkle"},
-      {-3.14, -0.43, -0.43, -0.26, -0.87},
-      { 2.53,  0.43,  0.43,  2.05,  0.52}},
+      {"RightHipYaw", "RightHipRoll", "RightHipPitch", "RightKnee", "RightAnkle"},
+      {-0.43, -0.43, -3.14, -0.26, -0.87},
+      { 0.43,  0.43,  2.53,  2.05,  0.52}},
 };
 
 VectorXd _to_vectorxd(const std::vector<double>& values)

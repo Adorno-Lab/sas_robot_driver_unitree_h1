@@ -167,10 +167,10 @@ protected:
         JOINT_INDEX::kRightShoulderPitch, JOINT_INDEX::kRightShoulderRoll,
         JOINT_INDEX::kRightShoulderYaw,   JOINT_INDEX::kRightElbow,
         JOINT_INDEX::kWaistYaw,
-        JOINT_INDEX::kRightHipRoll, JOINT_INDEX::kRightHipPitch,
-        JOINT_INDEX::kRightHipYaw, JOINT_INDEX::kRightKnee, JOINT_INDEX::kRightAnkle,
-        JOINT_INDEX::kRightHipRoll, JOINT_INDEX::kRightHipPitch,
-        JOINT_INDEX::kRightHipYaw, JOINT_INDEX::kRightKnee, JOINT_INDEX::kRightAnkle,
+        JOINT_INDEX::kRightHipYaw, JOINT_INDEX::kRightHipRoll,
+        JOINT_INDEX::kRightHipPitch, JOINT_INDEX::kRightKnee, JOINT_INDEX::kRightAnkle,
+        JOINT_INDEX::kLeftHipYaw, JOINT_INDEX::kLeftHipRoll,
+        JOINT_INDEX::kLeftHipPitch, JOINT_INDEX::kLeftKnee, JOINT_INDEX::kLeftAnkle,
     };
 
 public:

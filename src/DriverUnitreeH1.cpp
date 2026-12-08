@@ -272,6 +272,15 @@ void DriverUnitreeH1::initialize(){
     while(!arm_sdk_.is_arm_control_enabled()){
         std::this_thread::sleep_for(comms_timeout_chrono_sec_);
     }
+   
+    // Default gains are 60, UNitree telop example uses 120.
+    std::vector<double> waist_kp = {120};
+    std::vector<double> waist_kd = {1.5};
+    std::vector<double> arm_kp = {120, 120, 120, 120};
+    std::vector<double> arm_kd = {1.5, 1.5, 1.5, 1.5};
+    arm_sdk_.set_gains(DriverUnitreeArmSDK::LIMB::WAIST, waist_kp, waist_kd);
+    arm_sdk_.set_gains(DriverUnitreeArmSDK::LIMB::LEFT_ARM,  arm_kp, arm_kd);
+    arm_sdk_.set_gains(DriverUnitreeArmSDK::LIMB::RIGHT_ARM, arm_kp, arm_kd);
     std::cout << "        Done." << std::endl;
 
     if(video_capture_enabled_ && !is_dummy_){
@@ -280,8 +289,52 @@ void DriverUnitreeH1::initialize(){
         std::cout << "        Done." << std::endl;
     }
 
+    initialize_joint_positions_and_stand_height_();
+
     std::cout << "Initialization complete." << std::endl;
     current_status_ = STATUS::INITIALIZED;
+}
+
+void DriverUnitreeH1::initialize_joint_positions_and_stand_height_(){
+    // Set all upper-body joint positions and the height to their nominal values.
+    std::cout << "    Moving robot upper body joints to nominal values..." << std::endl;
+    VectorXd nominal_upper_body_positions=VectorXd::Zero(9);
+    VectorXd starting_upper_body_positions = VectorXd::Zero(9);
+    if(!is_dummy_){
+        starting_upper_body_positions << low_state_.get_joint_positions(DriverUnitreeLowState::LIMB::WAIST),
+                                         low_state_.get_joint_positions(DriverUnitreeLowState::LIMB::LEFT_ARM),
+                                         low_state_.get_joint_positions(DriverUnitreeLowState::LIMB::RIGHT_ARM);
+    }
+    VectorXd target_upper_body_positions = starting_upper_body_positions;
+
+    const double duration_sec = 1.0;
+    const double step_freq_hz = 100.0;
+    const auto steps = static_cast<std::size_t>(step_freq_hz * duration_sec);
+
+    for (std::size_t i = 0; i < steps; ++i) {
+        const double alpha = static_cast<double>(i + 1) / steps;
+        target_upper_body_positions = starting_upper_body_positions + alpha * (nominal_upper_body_positions - starting_upper_body_positions);
+        set_all_upper_body_joint_positions_unchecked_(target_upper_body_positions);
+        std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<int>(1000.0 / step_freq_hz)));
+    }
+    set_all_upper_body_joint_positions_unchecked_(nominal_upper_body_positions);
+    std::cout << "        Done." << std::endl;
+    std::this_thread::sleep_for(comms_timeout_chrono_sec_);
+
+    std::cout << "    Setting stand height to nominal value..." << std::endl;
+    double nominal_stand_height=0.7;
+    double starting_stand_height=is_dummy_ ? 0.7 : loco_client_.get_stand_height();
+    double target_stand_height=starting_stand_height;
+
+    for (std::size_t i = 0; i < steps; ++i) {
+        const double alpha = static_cast<double>(i + 1) / steps;
+        target_stand_height = starting_stand_height + alpha * (nominal_stand_height - starting_stand_height);
+        set_stand_height_unchecked_(target_stand_height);
+        std::this_thread::sleep_for(std::chrono::milliseconds(static_cast<int>(1000.0 / step_freq_hz)));
+    }
+    set_stand_height_unchecked_(nominal_stand_height);
+    std::cout << "        Done." << std::endl;
+    std::this_thread::sleep_for(comms_timeout_chrono_sec_);
 }
 
 /**
@@ -711,6 +764,14 @@ float DriverUnitreeH1::get_stand_height() const {
  */
 void DriverUnitreeH1::set_stand_height(const float desired_height){
 
+    if(current_status_!=STATUS::INITIALIZED){
+        throw std::runtime_error("[DriverUnitreeH1::set_stand_height] Function called when robot is not properly initialized!");
+    }
+
+    set_stand_height_unchecked_(desired_height);
+}
+
+void DriverUnitreeH1::set_stand_height_unchecked_(const float desired_height){
     // If this is the dummy driver, there's no robot connected anyway, so just return.
     if(is_dummy_){
         return;
@@ -780,18 +841,38 @@ void DriverUnitreeH1::set_all_upper_body_joint_positions(const VectorXd& desired
         throw std::invalid_argument("[DriverUnitreeH1::set_all_upper_body_joint_positions] Expected exactly 9 joint positions!");
     }
 
+    if(current_status_!=STATUS::INITIALIZED){
+        throw std::runtime_error("[DriverUnitreeH1::set_all_upper_body_joint_positions] Function called when robot is not properly initialized!");
+    }
+
     // If this is the dummy driver, there's no robot connected anyway, so just return.
     if(is_dummy_){
         return;
     }
 
+    if(current_mode_!=MODE::POSITION_CONTROLLED){
+        throw std::runtime_error("[DriverUnitreeH1::set_all_upper_body_joint_positions] Function called when robot is not in position control mode!");
+    }
+
+    set_all_upper_body_joint_positions_unchecked_(desired_joint_positions_rad);
+}
+
+/**
+ * @brief Private function to set the upper body joint positions without enforcing the requirement that the robot be initialised.
+ *        This is exclusively called by set_all_upper_body_joint_positions, or during initialisation to move the robot into its starting posture.
+ */
+void DriverUnitreeH1::set_all_upper_body_joint_positions_unchecked_(const VectorXd& desired_joint_positions_rad) {
     const VectorXd waist_positions = desired_joint_positions_rad.head(1);
     const VectorXd left_arm_positions = desired_joint_positions_rad.segment(1,4);
     const VectorXd right_arm_positions = desired_joint_positions_rad.tail(4);
 
-    set_joint_positions(waist_positions, DriverUnitreeLowState::LIMB::WAIST);
-    set_joint_positions(left_arm_positions, DriverUnitreeLowState::LIMB::LEFT_ARM);
-    set_joint_positions(right_arm_positions, DriverUnitreeLowState::LIMB::RIGHT_ARM);
+    std::vector<double> waist_targets(waist_positions.data(), waist_positions.data() + waist_positions.size());
+    std::vector<double> left_arm_targets(left_arm_positions.data(), left_arm_positions.data() + left_arm_positions.size());
+    std::vector<double> right_arm_targets(right_arm_positions.data(), right_arm_positions.data() + right_arm_positions.size());
+
+    arm_sdk_.set_target_positions(DriverUnitreeArmSDK::LIMB::WAIST, waist_targets);
+    arm_sdk_.set_target_positions(DriverUnitreeArmSDK::LIMB::LEFT_ARM, left_arm_targets);
+    arm_sdk_.set_target_positions(DriverUnitreeArmSDK::LIMB::RIGHT_ARM, right_arm_targets);
 }
 
 /**

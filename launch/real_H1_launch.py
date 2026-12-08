@@ -70,5 +70,6 @@ def generate_launch_description():
                     }
                 ],
             ),
-        ]
+        ],
+        remappings=[("~/set/shutdown", "/sas/set/shutdown")],
     )

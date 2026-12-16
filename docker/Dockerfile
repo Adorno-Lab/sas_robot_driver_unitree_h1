@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ####################################################
-#                   Basic Setup                      #
+#                   Basic setup                      #
 # ####################################################
 
 # Start from the base image created by Murillo.
@@ -10,15 +10,26 @@ FROM murilomarinho/sas:jazzy
 # Use bash for Dockerfile RUN instructions.
 SHELL ["/bin/bash", "-c"]
 
-# Default ROS domain; optionally override at runtime with -e ROS_DOMAIN_ID=<value>.
+# declare environment variables and arguments
 ENV ROS_DOMAIN_ID=42
+ENV BASH_ENV=/etc/bash_env
+ARG SAS_TOOLS_COMMIT=f376f7dba8b9c3801eb4207bfa8559745ecc8f0d
+ARG UNITREE_SDK2_COMMIT=21d0a3b2c46ee48c8fdf2783becb6be3beb0a59b
+ARG UNITREE_DRIVERS_COMMIT=6f146afadae769e71a597b18fe21f2918b67ad9c
 
-# Set the workspace as the working directory.
-WORKDIR /sas_robot_driver_unitree_h1
+# Set working directory
+WORKDIR /root/ros_ws
 
-# Install the camera image transports used by the integrated H1 videohub feed.
+# ####################################################
+#            Install standard packages               #
+# ####################################################
+
+# Needed packages include git, open CV, and the camera image transports used by the videohub feed.
 RUN apt-get update && \
+    apt-get purge -y 'ros-jazzy-sas-*-dbgsym' && \
+    apt-get install -y --only-upgrade 'ros-jazzy-sas-*' && \
     apt-get install -y --no-install-recommends \
+      git \
       libopencv-dev \
       ros-jazzy-image-transport \
       ros-jazzy-compressed-image-transport \
@@ -26,87 +37,91 @@ RUN apt-get update && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
-# Copy the repository contents into the container.
-COPY . /sas_robot_driver_unitree_h1
-
 # ####################################################
-#                 Install UnitreeSDK                 #
+#           Configure shell environment              #
 # ####################################################
 
-RUN cmake -S submodules/unitree_sdk2 \
+RUN mkdir -p /root/ros_ws/src && \
+    cat <<'EOF' > /etc/bash_env
+source /opt/ros/jazzy/setup.bash
+if [ -f /root/ros_ws/install/setup.bash ]; then
+    source /root/ros_ws/install/setup.bash
+fi
+export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-42}"
+EOF
+
+RUN echo "source /etc/bash_env" >> /root/.bashrc
+
+# ####################################################
+#              Clone source dependencies             #
+# ####################################################
+
+# Fetch pinned source dependencies as detached checkouts.
+RUN git clone --branch main --single-branch \
+      https://github.com/Adorno-Lab/sas_tools.git /root/ros_ws/src/sas_tools && \
+    git -C /root/ros_ws/src/sas_tools checkout --detach "${SAS_TOOLS_COMMIT}" && \
+    git clone --branch main --single-branch \
+      https://github.com/unitreerobotics/unitree_sdk2.git /root/ros_ws/src/unitree_sdk2 && \
+    git -C /root/ros_ws/src/unitree_sdk2 checkout --detach "${UNITREE_SDK2_COMMIT}" && \
+    git clone --branch main --single-branch \
+      https://github.com/Adorno-Lab/unitree_drivers.git /root/ros_ws/src/unitree_drivers && \
+    git -C /root/ros_ws/src/unitree_drivers checkout --detach "${UNITREE_DRIVERS_COMMIT}"
+
+# ####################################################
+#          Build and install CMake libraries         #
+# ####################################################
+
+# These upstream projects (the Unitree SDK and the Unitree Drivers library) 
+# are CMake libraries, not ROS packages, so install them before building the 
+# ROS packages in the workspace.
+RUN cmake -S /root/ros_ws/src/unitree_sdk2 \
           -B /tmp/unitree_sdk2_build \
           -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_INSTALL_PREFIX=/usr/local && \
+          -DCMAKE_INSTALL_PREFIX=/usr/local \
+          -DBUILD_EXAMPLES=OFF && \
     cmake --build /tmp/unitree_sdk2_build -j$(nproc) && \
-    cmake --install /tmp/unitree_sdk2_build
-
-# ####################################################
-#        Install the "lego driver" components        #
-# ####################################################
-
-RUN cmake -S submodules/unitree_drivers \
+    cmake --install /tmp/unitree_sdk2_build && \
+    cmake -S /root/ros_ws/src/unitree_drivers \
           -B /tmp/unitree_build \
           -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_INSTALL_PREFIX=/usr/local && \
     cmake --build /tmp/unitree_build -j$(nproc) && \
-    cmake --install /tmp/unitree_build
+    cmake --install /tmp/unitree_build && \
+    ldconfig
+
+# ########################################################
+#           Copy source files from this repo             #
+# ########################################################
+
+COPY . /root/ros_ws/src/sas_robot_driver_unitree_h1/
 
 # ####################################################
-#              Build SAS legged messages             #
+#              Build the ROS 2 workspace             #
 # ####################################################
 
-# Install outside the driver workspace so that cleaning the
-# driver's build/install directories does not delete it.
 RUN source /opt/ros/jazzy/setup.bash && \
-    colcon --log-base /tmp/sas_legged_msgs_log build \
-      --base-paths /sas_robot_driver_unitree_h1/submodules/sas_tools/sas_legged_msgs \
-      --packages-select sas_legged_msgs \
-      --build-base /tmp/sas_legged_msgs_build \
-      --install-base /opt/sas_legged_msgs
-
-RUN ldconfig
+    colcon build \
+      --packages-up-to sas_robot_driver_unitree_h1 \
+      --cmake-args -DCMAKE_BUILD_TYPE=Release
 
 # ####################################################
-#                Build the H1 workspace              #
-# ####################################################
-
-# Use the same build sequence as the old build_and_source helper.
-RUN source /opt/ros/jazzy/setup.bash && \
-    source /opt/sas_legged_msgs/setup.bash && \
-    rm -rf build install log && \
-    colcon build
-
-# ####################################################
-#             Interactive terminal helpers           #
+#         Define interactive terminal helpers        #
 # ####################################################
 
 RUN cat <<'EOF' >> /root/.bashrc
 
-# Make ROS, the message interfaces and the driver available.
-source /opt/ros/jazzy/setup.bash
-source /opt/sas_legged_msgs/setup.bash
-
-if [ -f /sas_robot_driver_unitree_h1/install/local_setup.bash ]; then
-    source /sas_robot_driver_unitree_h1/install/local_setup.bash
-fi
-
-# Helper retained for development use
+# Rebuild the H1 package and its workspace dependencies.
 build_and_source() {
     (
-        # Keep directory and build-environment changes local.
-        cd /sas_robot_driver_unitree_h1 || exit 1
+        cd /root/ros_ws || exit 1
 
         source /opt/ros/jazzy/setup.bash || exit 1
-        source /opt/sas_legged_msgs/setup.bash || exit 1
-
-        # Clean only the driver workspace.
-        rm -rf build install log
-
-        colcon build
+        colcon build \
+            --packages-up-to sas_robot_driver_unitree_h1 \
+            --cmake-args -DCMAKE_BUILD_TYPE=Release
     ) || return 1
 
-    # Make the rebuilt driver available in this terminal.
-    source /sas_robot_driver_unitree_h1/install/setup.bash
+    source /root/ros_ws/install/setup.bash
 }
 
 # Launch the real-robot launch file.
@@ -133,7 +148,7 @@ launch_h1_driver() {
 EOF
 
 # ####################################################
-#                 Container startup                  #
+#           Declare entrypoint and command           #
 # ####################################################
 
 # Keep the entrypoint outside the workspace so a development

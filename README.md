@@ -37,10 +37,10 @@ Launch files are provided for real hardware (`launch/real_H1_launch.py`) and for
 
 ## Documentation
 
-[Click here](https://adorno-lab.github.io/sas_robot_driver_unitree_h1/) to access the online documentation. To build the API documentation locally with Doxygen, clone the repository and its submodules:
+[Click here](https://adorno-lab.github.io/sas_robot_driver_unitree_h1/) to access the online documentation. To build the API documentation locally with Doxygen, clone the repository:
 
 ```shell
-git clone https://github.com/Adorno-Lab/sas_robot_driver_unitree_h1.git --recursive
+git clone https://github.com/Adorno-Lab/sas_robot_driver_unitree_h1.git
 ```
 
 Install Doxygen and Graphviz:
@@ -60,17 +60,38 @@ doxygen Doxyfile
 
 The documentation is generated in `build/docs`. Open `build/docs/index.html` in a browser to view it.
 
+## Dependencies
+
+It is recommended to use Docker to build and run the drivers. The provided [Dockerfile](docker/Dockerfile) prepares all necessary dependencies and builds the ROS packages together in `/root/ros_ws`. Thus, if Docker is used, then the only dependencies the host system needs to possess are Docker and git. Nonetheless, the _full_ list of dependecies is given below for users that prefer to run this software in their own environments.
+
+The Dockerfile pins each source checkout to a commit and detaches it from its remote, so image builds do not depend on Git submodules or a moving branch head. For builds outside Docker, make these dependencies available in the ROS and CMake environment before building this package.
+
+| Dependency | Purpose and notes |
+|---|---|
+| CMake, Colcon, and a C++ toolchain | Building the CMake/ROS packages. |
+| Eigen3 | Linear algebra, see [Eigen docs](https://eigen.tuxfamily.org/). |
+| DQ Robotics | Dual-quaternion algebra, see [DQ Robotics docs](https://dqrobotics.github.io/). |
+| ROS 2 Jazzy and `ament_cmake` | ROS build and runtime environment, see [ROS 2 Jazzy docs](https://docs.ros.org/en/jazzy/). |
+| ROS packages: `rclcpp`, `geometry_msgs`, `sensor_msgs`, `std_msgs`, `image_transport` | ROS APIs and message types. |
+| OpenCV (`libopencv-dev`) | Camera image decoding and processing ([OpenCV documentation](https://docs.opencv.org/4.x/)); used to supply robot camera feed. |
+| SAS packages: `sas_core`, `sas_common`, `sas_robot_driver`, and `sas_conversions` | Smart Arm Stack (SAS) interfaces and utilities, see  [SAS Website](https://smartarmstack.github.io/). |
+| `sas_tools` and `sas_legged_msgs` | Legged-driver API and message definitions, cloned into the ros2 workspace from [Adorno-Lab/sas_tools](https://github.com/Adorno-Lab/sas_tools). Tested at commit [`f376f7d`](https://github.com/Adorno-Lab/sas_tools/tree/f376f7dba8b9c3801eb4207bfa8559745ecc8f0d). |
+| `unitree_drivers` | "Lego Block" classes shared between several Adorno Lab robot drivers that centralise code for interfacing with Unitree robots, cloned from [Adorno-Lab/unitree_drivers](https://github.com/Adorno-Lab/unitree_drivers), then built and installed with CMake. Tested at commit [`6f146af`](https://github.com/Adorno-Lab/unitree_drivers/tree/6f146afadae769e71a597b18fe21f2918b67ad9c). |
+| `unitree_sdk2` | Unitree robot SDK, cloned from [unitreerobotics/unitree_sdk2](https://github.com/unitreerobotics/unitree_sdk2), then built and installed with CMake. Tested at commit [`21d0a3b`](https://github.com/unitreerobotics/unitree_sdk2/tree/21d0a3b2c46ee48c8fdf2783becb6be3beb0a59b). |
+
 ## Installation
 
-To run the driver on a real robot, install Docker on the host computer. Keep the H1 powered off while preparing the container image. The robot may not have internet access, so the image must be built on the host and transferred to the robot.
+To run the driver on a real robot, begin by ensuring that Docker is installed on the host computer and on the robot's onboard development computer. 
 
-Clone this repository and its submodules:
+This documentation presumes that the robot does not have internet access, meaning that the container image must be built on the host machine and transferred to the robot.
+
+Clone this repository:
 
 ```shell
-git clone https://github.com/Adorno-Lab/sas_robot_driver_unitree_h1.git --recursive
+git clone https://github.com/Adorno-Lab/sas_robot_driver_unitree_h1.git
 ```
 
-Build the Docker image locally:
+Build the Docker image using the provided helper script:
 
 ```shell
 cd sas_robot_driver_unitree_h1
@@ -166,7 +187,7 @@ docker run \
     sas_robot_driver_unitree_h1 bash
 ```
 
-From the repository root, `sh h1_driver_dev_start.sh` starts an interactive session and bind-mounts the repository into the container for development. The mount takes precedence over the files in the image, so rebuild the software after changing it. Inside the container, run the `build_and_source` alias to rebuild and source the workspace:
+From the repository root, `sh h1_driver_dev_start.sh` starts an interactive session and bind-mounts the repository over the H1 package in `/root/ros_ws/src`. The workspace's `install/` overlay remains available. Inside the container, run `build_and_source` to rebuild the H1 package and its dependencies, then source the updated workspace:
 
 ```shell
 build_and_source

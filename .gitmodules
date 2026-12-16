@@ -1,9 +1,0 @@
-[submodule "submodules/unitree_sdk2"]
-	path = submodules/unitree_sdk2
-	url = https://github.com/unitreerobotics/unitree_sdk2.git
-[submodule "submodules/sas_tools"]
-	path = submodules/sas_tools
-	url = https://github.com/Adorno-Lab/sas_tools
-[submodule "submodules/unitree_drivers"]
-	path = submodules/unitree_drivers
-	url = https://github.com/Adorno-Lab/unitree_drivers.git

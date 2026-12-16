@@ -24,6 +24,7 @@ find_package(OpenCV REQUIRED COMPONENTS core imgcodecs)
 find_package(sas_core REQUIRED)
 find_package(sas_common REQUIRED)
 find_package(sas_robot_driver REQUIRED)
+find_package(sas_tools REQUIRED)
 
 find_package(unitree_sdk2 REQUIRED)
 find_package(unitree_drivers REQUIRED)
@@ -42,17 +43,11 @@ find_library(DQROBOTICS_LIBRARY
 # Driver shared library
 ####################################
 
-# Collect all sas_tools implementation files, including subdirectories.
-file(GLOB_RECURSE SAS_TOOLS_SOURCES CONFIGURE_DEPENDS
-  "${CMAKE_CURRENT_SOURCE_DIR}/submodules/sas_tools/sas_tools/src/*.cpp"
-)
-
 add_library(${PROJECT_NAME} SHARED
   src/H1CameraPublisher.cpp
   src/DriverUnitreeH1.cpp
   src/RobotDriverUnitreeH1Limb.cpp
   src/sas_robot_driver_unitree_h1.cpp
-  ${SAS_TOOLS_SOURCES}
 )
 
 
@@ -63,6 +58,7 @@ ament_target_dependencies(${PROJECT_NAME}
   sas_core
   sas_common
   sas_robot_driver
+  sas_tools
   sas_legged_msgs
 )
 
@@ -73,8 +69,6 @@ target_include_directories(${PROJECT_NAME}
     $<INSTALL_INTERFACE:include>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
     $<INSTALL_INTERFACE:src>
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/submodules/sas_tools/sas_tools/include>
-    $<INSTALL_INTERFACE:include>
 )
 
 
@@ -109,6 +103,7 @@ ament_export_dependencies(
   sas_core
   sas_common
   sas_robot_driver
+  sas_tools
   sas_legged_msgs
   unitree_drivers
 )

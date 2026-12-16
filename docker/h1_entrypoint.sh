@@ -3,10 +3,17 @@
 # Stop immediately if environment setup or another command fails.
 set -e
 
-# Non-interactive startup does not rely on .bashrc, so we have to source some things manually here
-source /opt/ros/jazzy/setup.bash
-source /opt/sas_legged_msgs/setup.bash
-source /sas_robot_driver_unitree_h1/install/local_setup.bash
+workspace_setup=/root/ros_ws/install/setup.bash
+if [[ -f "$workspace_setup" ]]; then
+    source /opt/ros/jazzy/setup.bash
+    source "$workspace_setup"
+elif [[ "${1:-}" == "bash" || "${1:-}" == "/bin/bash" ]]; then
+    source /opt/ros/jazzy/setup.bash
+    echo "H1 workspace is not built; run build_and_source inside this shell." >&2
+else
+    echo "Cannot start H1 driver: $workspace_setup is missing. Build the workspace first." >&2
+    exit 1
+fi
 
 # Set the ROS domain value.
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-42}"

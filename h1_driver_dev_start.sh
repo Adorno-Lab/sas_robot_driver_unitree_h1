@@ -182,9 +182,8 @@ fi
 #   headless mode.
 #
 # Workspace mount:
-#   Mount the current host directory into the container. Run this
-#   launcher from the repository root. Source and build changes made
-#   in this directory are shared with the host.
+#   Mount the current host directory over the H1 package in ros_ws.
+#   Run this launcher from the repository root.
 #
 # Final argument:
 #   Select the existing sas_robot_driver_unitree_h1 Docker image.
@@ -198,6 +197,6 @@ docker run \
     --network host \
     --ipc host \
     "$@" \
-    -v "$(pwd):/sas_robot_driver_unitree_h1" \
+    -v "$(pwd):/root/ros_ws/src/sas_robot_driver_unitree_h1" \
     sas_robot_driver_unitree_h1 \
     bash

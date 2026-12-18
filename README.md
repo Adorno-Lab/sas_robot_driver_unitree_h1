@@ -167,6 +167,8 @@ services:
     ipc: host
     stdin_open: true
     tty: true
+    stop_signal: SIGINT
+    stop_grace_period: 45s
     restart: "no"
 ```
 

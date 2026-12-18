@@ -233,5 +233,8 @@ private:
 
     void common_construction_tasks_(std::string network_interface, std::string control_mode, bool ENTER_DAMPING_MODE_ON_DEINIT, bool DUMMY_MODE);
     VectorXd get_dummy_joint_values_(DriverUnitreeLowState::LIMB limb) const;
+    void initialize_joint_positions_and_stand_height_();
+    void set_all_upper_body_joint_positions_unchecked_(const VectorXd& desired_joint_positions_rad);
+    void set_stand_height_unchecked_(float desired_height);
 
 };

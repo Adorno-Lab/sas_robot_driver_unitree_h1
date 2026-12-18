@@ -40,7 +40,7 @@
  * *******************************************/
 #include<signal.h>
 static std::shared_ptr<sas::ShutdownSignaler> shutdown_signaler = std::make_shared<sas::ShutdownSignaler>();
-void sig_int_handler(int)
+void shutdown_handler(int)
 {
     shutdown_signaler->shutdown();
 }
@@ -82,11 +82,11 @@ void sig_int_handler(int)
  */
 int main(int argc, char** argv)
 {
-    if(signal(SIGINT, sig_int_handler) == SIG_ERR)
-        throw std::runtime_error("::Error setting the signal int handler.");
+    if(signal(SIGINT, shutdown_handler) == SIG_ERR ||
+       signal(SIGTERM, shutdown_handler) == SIG_ERR)
+        throw std::runtime_error("::Error setting the shutdown signal handler.");
 
-    // Keep our SIGINT handler: it signals the shutdown so that the control loop ends and the driver
-    // deinitializes the robot before ROS is shut down.
+    // Signal shutdown so the control loop can deinitialize the robot before ROS is shut down.
     rclcpp::init(argc, argv, rclcpp::InitOptions(), rclcpp::SignalHandlerOptions::None);
     auto node = std::make_shared<rclcpp::Node>("sas_robot_driver_unitree_h1");
 

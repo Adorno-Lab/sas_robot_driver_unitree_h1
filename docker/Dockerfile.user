@@ -1,5 +1,8 @@
 # syntax=docker/dockerfile:1
 
+# TODO: Update to use the frozen base image. 
+# When base image is used, we can skip everything from here...
+
 # ####################################################
 #                   Basic setup                      #
 # ####################################################
@@ -104,6 +107,8 @@ RUN source /opt/ros/jazzy/setup.bash && \
       --packages-up-to sas_robot_driver_unitree_h1 \
       --cmake-args -DCMAKE_BUILD_TYPE=Release
 
+# ... to here, except for setting ENV ROS_DOMAIN_ID=42
+
 # ####################################################
 #         Define interactive terminal helpers        #
 # ####################################################
@@ -151,11 +156,9 @@ EOF
 #           Declare entrypoint and command           #
 # ####################################################
 
-COPY docker/h1_entrypoint.sh /usr/local/bin/h1_entrypoint.sh
-RUN chmod +x /usr/local/bin/h1_entrypoint.sh
+RUN install -m 0755 \
+    /root/ros_ws/src/sas_robot_driver_unitree_h1/docker/h1_entrypoint.sh \
+    /usr/local/bin/h1_entrypoint.sh
 
 ENTRYPOINT ["/usr/local/bin/h1_entrypoint.sh"]
-
-# Clear any default command inherited from the base image.
-# A robot name must be supplied explicitly.
 CMD []

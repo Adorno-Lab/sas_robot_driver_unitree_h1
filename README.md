@@ -62,9 +62,9 @@ The documentation is generated in `build/docs`. Open `build/docs/index.html` in 
 
 ## Dependencies
 
-It is recommended to use Docker to build and run the drivers. The provided [Dockerfile](docker/Dockerfile) prepares all necessary dependencies and builds the ROS packages together in `/root/ros_ws`. Thus, if Docker is used, then the only dependencies the host system needs to possess are Docker and git. Nonetheless, the _full_ list of dependecies is given below for users that prefer to run this software in their own environments.
+It is recommended to use Docker to build and run the drivers (see installation instructions below). In this case, the only dependencies the host system needs to possess are Docker and git. Nonetheless, the _full_ list of dependencies is given below for users that prefer to run this software in their own environments.
 
-The Dockerfile pins each source checkout to a commit and detaches it from its remote, so image builds do not depend on Git submodules or a moving branch head. For builds outside Docker, make these dependencies available in the ROS and CMake environment before building this package.
+The user Dockerfile pins each source checkout to a commit and detaches it from its remote, so image builds do not depend on a moving branch head. Update `H1_DRIVER_COMMIT` in that Dockerfile when adopting a new driver revision, or override it when building with `H1_DRIVER_COMMIT=<commit> sh h1_driver_build.sh user`. For builds outside Docker, make these dependencies available in the ROS and CMake environment before building this package.
 
 | Dependency | Purpose and notes |
 |---|---|
@@ -81,7 +81,13 @@ The Dockerfile pins each source checkout to a commit and detaches it from its re
 
 ## Installation
 
-To run the driver on a real robot, begin by ensuring that Docker is installed on the host computer and on the robot's onboard development computer. 
+These installation instructions will assume that Docker is used to install the containers.
+
+A [user Dockerfile](docker/Dockerfile.user) is provided, which uses a frozen base image containing the latest stable build of this package and all necessary dependencies. All code within the container is frozen, meaning that future updates to dependencies will not be automatically reflected inside the container. This provides protection against future updates breaking the driver.
+
+A [development Dockerfile](docker/Dockerfile.dev) is also available, which copies the local checkout of this repository into the image rather than cloning the most recent stable release. This image may be subject to regular changes as part of ongoing development, and is not guaranteed to be suitable for external use. The remainder of this guide will presume use of the user Dockerfile.
+
+To install the driver, begin by ensuring that Docker is installed on the host computer and on the robot's onboard development computer. 
 
 This documentation presumes that the robot does not have internet access, meaning that the container image must be built on the host machine and transferred to the robot.
 
@@ -91,12 +97,14 @@ Clone this repository:
 git clone https://github.com/Adorno-Lab/sas_robot_driver_unitree_h1.git
 ```
 
-Build the Docker image using the provided helper script:
+Build the recommended user image using the provided helper script:
 
 ```shell
 cd sas_robot_driver_unitree_h1
 sh h1_driver_build.sh
 ```
+
+The default build creates `sas_robot_driver_unitree_h1:latest` from `docker/Dockerfile.user`. To build the development image instead, run `sh h1_driver_build.sh dev`; it creates `sas_robot_driver_unitree_h1:dev` from `docker/Dockerfile.dev`. The development image is intended for maintainers and is not the recommended image for external users.
 
 > [!NOTE]
 > The H1 uses an x86_64 architecture, and `h1_driver_build.sh` assumes that the host computer is also x86_64. If it is not, build the image using emulation.
@@ -172,6 +180,8 @@ services:
 
 ## Developer tools
 
+The development image uses the local checkout of this repository, rather then the lates stable release. It can be built with `sh h1_driver_build.sh dev`.
+
 To open an interactive Bash session without starting the driver automatically, run:
 
 ```shell
@@ -184,16 +194,18 @@ docker run \
     --ipc host \
     --stop-timeout 40 \
     -e ROS_DOMAIN_ID=<YOUR_ROS_DOMAIN_ID> \
-    sas_robot_driver_unitree_h1 bash
+    sas_robot_driver_unitree_h1:dev bash
 ```
 
-From the repository root, `sh h1_driver_dev_start.sh` starts an interactive session and bind-mounts the repository over the H1 package in `/root/ros_ws/src`. The workspace's `install/` overlay remains available. Inside the container, run `build_and_source` to rebuild the H1 package and its dependencies, then source the updated workspace:
+To reflect local changes in the container immediately, use the helper script `sh h1_driver_bind_mount_start.sh`. This script starts an interactive session in the development container and bind-mounts the repository over the H1 package in `/root/ros_ws/src`. The workspace's `install/` overlay remains available. Inside the container, run `build_and_source` to rebuild the H1 package and its dependencies, then source the updated workspace:
 
 ```shell
 build_and_source
 ```
 
-To run the driver in dummy mode for development, use:
+This package also supports a "dummy mode", which allows developers to test the driver on a computer that is not connected to a real H1. It simulates selected readings, such as IMU data, and is intended for development only. Never use dummy mode on a real robot or on the H1's onboard computer, as some safety features may be disabled (e.g., checks that the hardware remains connected).
+
+To run the driver in dummy mode, use:
 
 ```shell
 docker run \
@@ -205,11 +217,8 @@ docker run \
     --ipc host \
     --stop-timeout 40 \
     -e ROS_DOMAIN_ID=<YOUR_ROS_DOMAIN_ID> \
-    sas_robot_driver_unitree_h1 dummy
+    sas_robot_driver_unitree_h1:dev dummy
 ```
-
-Dummy mode allows developers to test the driver on a computer that is not connected to an H1. It simulates selected readings, such as IMU data, and is intended for development only. Never use dummy mode on a real robot or on the H1's onboard computer.
-
 
 ## Examples
 

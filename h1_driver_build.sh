@@ -23,8 +23,35 @@
 #
 # ################################################################
 
-# Build the Docker image and ROS 2 workspace.
-docker build \
-    -t sas_robot_driver_unitree_h1 \
-    -f docker/Dockerfile \
-    .
+# Build the recommended user image by default, or pass "dev" to build
+# the bind-mount-friendly development image.
+set -eu
+
+image_type="${1:-user}"
+if [ "$#" -gt 1 ]; then
+    echo "Usage: $0 [user|dev]" >&2
+    exit 2
+fi
+
+case "$image_type" in
+    user)
+        dockerfile="docker/Dockerfile.user"
+        image="sas_robot_driver_unitree_h1:latest"
+        ;;
+    dev)
+        dockerfile="docker/Dockerfile.dev"
+        image="sas_robot_driver_unitree_h1:dev"
+        ;;
+    *)
+        echo "Usage: $0 [user|dev]" >&2
+        exit 2
+        ;;
+esac
+
+if [ "$image_type" = "user" ] && [ -n "${H1_DRIVER_COMMIT:-}" ]; then
+    set -- --build-arg "H1_DRIVER_COMMIT=${H1_DRIVER_COMMIT}"
+else
+    set --
+fi
+
+docker build "$@" -t "$image" -f "$dockerfile" .

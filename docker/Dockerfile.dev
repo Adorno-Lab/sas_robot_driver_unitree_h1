@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
 
+# Development image: the local checkout is copied into the workspace below.
+
 # ####################################################
 #                   Basic setup                      #
 # ####################################################

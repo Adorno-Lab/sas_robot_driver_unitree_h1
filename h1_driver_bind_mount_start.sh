@@ -186,7 +186,7 @@ fi
 #   Run this launcher from the repository root.
 #
 # Final argument:
-#   Select the existing sas_robot_driver_unitree_h1 Docker image.
+#   Select the development image built by h1_driver_build.sh dev.
 #   The following command argument opens a Bash session instead of
 #   automatically starting a driver.
 docker run \
@@ -198,5 +198,5 @@ docker run \
     --ipc host \
     "$@" \
     -v "$(pwd):/root/ros_ws/src/sas_robot_driver_unitree_h1" \
-    sas_robot_driver_unitree_h1 \
+    sas_robot_driver_unitree_h1:dev \
     bash
